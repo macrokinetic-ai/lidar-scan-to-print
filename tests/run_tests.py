@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Benny Chan - MacroKinetic, London
+# Copyright (C) 2026 MacroKinetic MediaTech Limited
 """Test suite. Runs inside Blender and starts Blender again for each case.
 
     blender -b --factory-startup --python-exit-code 1 -P tests/run_tests.py

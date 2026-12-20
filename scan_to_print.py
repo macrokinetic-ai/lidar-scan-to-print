@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Benny Chan - MacroKinetic, London
+# Copyright (C) 2026 MacroKinetic MediaTech Limited
 #
 # This program is free software: you can redistribute it and/or modify it
 # under the terms of the GNU General Public License as published by the Free
@@ -42,7 +42,7 @@ import os
 import sys
 
 TOOL_NAME = "lidar-scan-to-print"
-TOOL_VERSION = "0.1.0"
+TOOL_VERSION = "0.1.1"
 
 EXIT_PASS = 0
 EXIT_FAIL = 1

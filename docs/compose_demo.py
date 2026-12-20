@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Benny Chan - MacroKinetic, London
+# Copyright (C) 2026 MacroKinetic MediaTech Limited
 """Add captions and text cards to the rendered frames (needs Pillow).
 
 Called by docs/make_demo.sh:  python3 docs/compose_demo.py BUILD_DIR DOCS_DIR
