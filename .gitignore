@@ -1,0 +1,10 @@
+# outputs of scan_to_print.py
+*.stl
+*.stl.partial
+*-report.json
+report.json
+# Python / OS clutter
+__pycache__/
+*.pyc
+.DS_Store
+._*

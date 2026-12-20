@@ -1,0 +1,239 @@
+# lidar-scan-to-print
+
+A small Blender script that turns a scanned mesh (OBJ) into an STL you can
+print, **in real millimetres**, and tells you plainly whether the mesh is
+printable. If it is not, you get no STL and a report that says why.
+
+![Demo: a scanned pawn before cleanup, after cleanup, the report, and a broken mesh that fails](docs/demo.gif)
+
+([MP4 version](docs/demo.mp4))
+
+| Before (`samples/demo.obj`) | After (`demo.stl`, PASS) |
+|---|---|
+| ![Before: pawn with a red floor fragment, red floating specks and stray edges, and an amber open seam](docs/before.png) | ![After: one clean green pawn, 80.00 mm tall](docs/after.png) |
+
+## What it does
+
+1. Imports the OBJ. The original file is only read, never changed (the report
+   includes its SHA-256 before and after).
+2. Rejects point-only input (vertices but no faces) with a clear message.
+3. Picks the object by name (`--object NAME`) or keeps the largest connected
+   part (`--largest-part`).
+4. Merges duplicate vertices closer than `--merge-distance`.
+5. Removes loose edges and loose vertices (geometry with no faces). With
+   `--largest-part` every other part is removed too; with `--object` you can
+   remove small parts with `--min-part-faces N` (off by default).
+6. Scales the mesh so that one distance you measured on the real object comes
+   out right in millimetres.
+7. Recalculates normals so they point outwards.
+8. Checks for open (boundary) edges and non-manifold edges.
+9. Writes a binary STL (1 unit = 1 mm) **only if both counts are 0**.
+   Otherwise it writes no STL and exits with a non-zero code.
+
+It prints a human-readable report and can also write it as JSON.
+
+## What it does not do
+
+It does **not** fill holes, remesh (voxel or otherwise), smooth, decimate,
+thicken thin walls or fix self-intersections. Those repairs all invent
+geometry that the scanner never saw, and the tool would be guessing about the
+shape of your part. It would rather fail loudly and let you decide.
+
+## Quick start
+
+You need [Blender 4.5 LTS](https://www.blender.org/download/lts/) (5.3 also
+works). No add-on, no extra Python packages.
+
+```sh
+git clone https://github.com/macrokinetic-ai/lidar-scan-to-print.git
+cd lidar-scan-to-print
+
+# macOS default path. With Homebrew it is /opt/homebrew/bin/blender,
+# on Linux usually just `blender`.
+BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
+
+# The demo mesh: cleans up, passes, writes demo.stl (80 mm tall)
+"$BLENDER" -b --factory-startup -P scan_to_print.py -- \
+  --input samples/demo.obj --output demo.stl --largest-part \
+  --measure-a 0,0,0 --measure-b 0,0,0.0786 --known-mm 80 \
+  --report demo-report.json
+
+# The broken mesh: fails, exit code 1, no broken.stl
+"$BLENDER" -b --factory-startup -P scan_to_print.py -- \
+  --input samples/broken.obj --output broken.stl --largest-part \
+  --measure-a 0,0,0 --measure-b 0,0,0.0786 --known-mm 80 \
+  --report broken-report.json
+echo "exit code: $?"
+
+# Run the tests
+make test BLENDER="$BLENDER"
+```
+
+All options:
+
+```text
+--input FILE.obj        scanned mesh (read only)
+--output FILE.stl       written only on PASS; an old file at this path is deleted first
+--object NAME           use only this object from the OBJ          } pick one
+--largest-part          join all objects, keep the largest part    }
+--measure-a X,Y,Z       calibration point A (Blender coordinates, see below)
+--measure-b X,Y,Z       calibration point B
+--known-mm MM           real distance between A and B in millimetres
+--report FILE.json      also write the report as JSON
+--merge-distance D      merge vertices closer than D input units (default 0.0001,
+                        which is 0.1 mm for a scan in metres)
+--min-part-faces N      remove connected parts with fewer than N faces (default 0 = off)
+```
+
+Exit codes: `0` PASS (STL written), `1` FAIL (no STL), `2` bad input or
+arguments (no STL).
+
+## Scale calibration
+
+Phone LiDAR scans are usually close to the right size but rarely exact, and
+the OBJ is in metres while slicers expect millimetres. You give the tool one
+measurement you trust and it scales everything from that:
+
+```text
+scale factor = known_mm / |B - A|
+```
+
+**Choosing the two points**
+
+1. Measure something on the real object with calipers or a ruler: overall
+   height, the width of a flat base, the distance between two holes.
+   Pick the **longest** distance you can measure well, between features the
+   scan captured cleanly (sharp edges, flat faces). An error of 0.5 mm in
+   where you click matters less over 100 mm than over 10 mm.
+2. Open the OBJ in Blender with *File > Import > Wavefront (.obj)* and the
+   default settings (Blender turns the OBJ's Y-up into Z-up; the script does
+   the same).
+3. Press Tab for Edit Mode, click the vertex at one end, press N, and read the
+   coordinates under *Item > Vertex* with **Global** selected (not Local: the
+   importer rotates the object). Do the same for the other end.
+4. Pass them as `--measure-a` and `--measure-b`, and the real distance as
+   `--known-mm`.
+
+The points do not have to be exact vertices. If either point is far from the
+mesh (more than 5 % of the A-B distance), the report prints a warning,
+because that usually means OBJ coordinates (Y up) were used instead of
+Blender coordinates (Z up).
+
+**Worked example (`samples/demo.obj`)**
+
+The pawn is 80 mm tall in real life. Its bottom centre is at `0,0,0` and its
+top is at `0,0,0.0786` in Blender coordinates, so the scan thinks it is
+78.6 mm tall (about 1.75 % small, which is typical).
+
+```text
+|B - A|      = 0.0786 (metres in the file)
+scale factor = 80 / 0.0786 = 1017.81
+result       = every coordinate x 1017.81, the STL is 80.00 mm tall
+```
+
+## Reading the report
+
+```text
+before          1479 vertices, 4186 edges, 2720 faces
+merged          77 duplicate vertices (distance 0.0001 input units)
+loose removed   9 edges, 12 vertices
+parts           9 found, 8 removed (32 faces)  [kept largest part only]
+normals         recalculated outwards
+after           1346 vertices, 4032 edges, 2688 faces
+calibration     |B - A| = 0.0786 input units = 80 mm
+scale factor    1017.81 (input units -> mm)
+size (mm)       X 32.38  x  Y 32.51  x  Z 80.00
+open edges      0   (boundary edges, must be 0)
+non-manifold    0   (edges with 3+ faces or flipped neighbours, must be 0)
+volume          19574.0 mm^3 (19.57 cm^3)
+RESULT          PASS
+```
+
+| Field | Meaning |
+|---|---|
+| before / after | Vertex, edge and face counts of the chosen object(s) before and after cleanup. |
+| merged | Vertices welded because they sat on top of another vertex (seams between scan chunks or texture islands). |
+| loose removed | Edges with no face, and vertices with no edge. They cannot be printed. |
+| parts | Connected pieces found and removed, and the rule used. Floor fragments and floating specks end up here. |
+| calibration / scale factor | Your measurement and the factor that turns file units into millimetres. |
+| size (mm) | Bounding box of the result. Check it against the real object. |
+| open edges | Edges used by only one face, i.e. the border of a hole. Must be 0. |
+| non-manifold | Edges shared by three or more faces, or by two faces that disagree about inside and outside. Must be 0. |
+| volume | Enclosed volume, only shown when the mesh is closed. Handy for a material estimate. |
+| RESULT | PASS (STL written, exit 0), FAIL (no STL, exit 1) or ERROR (bad input, exit 2). |
+
+The JSON report has the same fields plus the input SHA-256, the Blender
+version, warnings and the reasons for the result.
+
+**When you get FAIL**
+
+- Open the OBJ in Blender, go to Edit Mode, and use *Select > Select All by
+  Trait > Non Manifold* to see the problem edges. Fix them by hand (for small
+  holes *Face > Fill* or *Grid Fill* is often enough; that is your decision
+  about the shape, not the tool's).
+- Or rescan, paying attention to the area around the open edges (often the
+  underside or deep recesses the scanner could not see).
+- If the open edges are on a separate scrap, use `--largest-part` or
+  `--min-part-faces`.
+- If the scan has duplicate vertices that are slightly further apart than the
+  default, try a larger `--merge-distance` (and check that small details
+  survive).
+
+## Compared with a slicer-only workflow
+
+Many people drop the scan straight into a slicer. Slicers often repair meshes
+automatically and silently.
+
+| | Slicer only | lidar-scan-to-print |
+|---|---|---|
+| Hole handling | Often closed automatically; you may not notice | Reported as open edges; FAIL, no STL |
+| Non-manifold edges | Often repaired or ignored silently | Counted and reported; FAIL |
+| Scale | Metres read as millimetres (a 79 mm part shows up as 0.08 mm), or converted and then scaled by eye | Scaled from a real measurement, in mm |
+| Floating scraps, floor | Printed as extra islands unless you delete them | Removed and counted |
+| Record of what changed | Usually none | Report and JSON with counts before/after |
+| Geometry invented | Sometimes (hole filling) | Never |
+
+The slicer is still where you orient, support and slice the part. This tool
+sits before it and makes sure the input is what you think it is.
+
+## Supported input
+
+- Wavefront OBJ files **with faces**, as exported by compatible iPhone LiDAR
+  scanner apps (and most other photogrammetry or scanning tools).
+- Point-cloud exports (vertices only) are rejected; export a mesh instead.
+- Textures and materials are ignored; only the geometry is used.
+
+The samples in `samples/` are synthetic and generated by
+`samples/make_samples.py` (`python3 samples/make_samples.py`). They are not
+real scans.
+
+*Trademark note: iPhone is a trademark of Apple Inc. This project is not
+affiliated with, sponsored or endorsed by Apple Inc. or by any scanner app
+maker.*
+
+## Tested with
+
+- Blender 4.5 LTS (4.5.18), macOS arm64
+- Blender 5.3.0, macOS arm64
+
+The script only uses `bpy.ops.wm.obj_import`, `bpy.ops.wm.stl_export` and
+`bmesh`, which exist in both. A GitHub Actions workflow
+(`.github/workflows/test.yml`) runs the tests with Blender 4.5 LTS on Linux.
+
+Run the tests with `make test BLENDER=/path/to/blender` or
+`BLENDER=/path/to/blender tests/run_tests.sh`. They check that the demo passes
+and the STL has the expected size in mm, that the broken mesh fails with
+exit code 1 and no STL, that point-only input is rejected, that the input OBJ
+is byte-identical after each run, and the calibration maths.
+
+The demo video and images are rebuilt with `docs/make_demo.sh` (needs ffmpeg
+and Python with Pillow).
+
+## Licence
+
+GPL-3.0-or-later (see [LICENSE](LICENSE)). Scripts that use Blender's Python
+API (`bpy`) run inside Blender, which is GPL software, and Blender's licensing
+guidance treats such scripts and add-ons as needing a GPL-compatible licence.
+GPL-3.0-or-later keeps that simple.
+
+Benny Chan - MacroKinetic, London

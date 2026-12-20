@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  BLENDER_VERSION: "4.5.18"
+
+jobs:
+  blender-4-5-lts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/blender
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+
+      - name: Download Blender ${{ env.BLENDER_VERSION }} LTS (SHA256 checked)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          base="https://download.blender.org/release/Blender4.5"
+          file="blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+          curl -fsSLO "$base/$file"
+          curl -fsSL "$base/blender-${BLENDER_VERSION}.sha256" | grep " $file\$" | sha256sum -c -
+          mkdir -p ~/blender
+          tar -xJf "$file" -C ~/blender --strip-components=1
+
+      - name: Install runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 libegl1
+
+      - name: Run tests
+        run: make test BLENDER="$HOME/blender/blender"
