@@ -236,4 +236,4 @@ API (`bpy`) run inside Blender, which is GPL software, and Blender's licensing
 guidance treats such scripts and add-ons as needing a GPL-compatible licence.
 GPL-3.0-or-later keeps that simple.
 
-Benny Chan - MacroKinetic, London
+Benny Chan – MacroKinetic MediaTech Limited, London
