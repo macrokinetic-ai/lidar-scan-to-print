@@ -64,8 +64,12 @@ public final class TransferServer: @unchecked Sendable {
         let parameters = NWParameters.tcp
         listener = try NWListener(using: parameters)
         if advertise {
-            listener.service = NWListener.Service(name: Host.current().localizedName ?? "Mac",
-                                                  type: "_scan2print._tcp")
+            #if os(macOS)
+            let serviceName = Host.current().localizedName ?? "Mac"
+            #else
+            let serviceName = "scan2print"
+            #endif
+            listener.service = NWListener.Service(name: serviceName, type: "_scan2print._tcp")
         }
         port = 0 // set after start
         listener.newConnectionHandler = { [weak self] connection in

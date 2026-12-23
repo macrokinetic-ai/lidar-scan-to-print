@@ -10,10 +10,11 @@ import PackageDescription
 // SwiftUI) once Xcode is installed. See App/README.md.
 let package = Package(
     name: "ScanToPrint",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v13), .iOS(.v17)],
     products: [
         .library(name: "ScanToPrintCore", targets: ["ScanToPrintCore"]),
         .library(name: "ScanToPrintConnectors", targets: ["ScanToPrintConnectors"]),
+        .library(name: "ScanToPrintTransfer", targets: ["ScanToPrintTransfer"]),
         .executable(name: "scan2print", targets: ["scan2print"]),
         .executable(name: "selftest", targets: ["selftest"]),
     ],

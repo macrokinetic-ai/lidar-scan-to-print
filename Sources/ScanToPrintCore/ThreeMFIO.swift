@@ -88,6 +88,11 @@ public enum ThreeMFIO {
         let absoluteOutput = URL(fileURLWithPath: path).standardizedFileURL
         try? fm.removeItem(at: absoluteOutput)
 
+        #if !os(macOS)
+        // The phone never writes 3MF (the Mac helper does, after the fine
+        // rebuild); /usr/bin/zip does not exist on iOS.
+        throw ThreeMFError.zipFailed(-1, "3MF writing runs on the Mac helper only")
+        #else
         let zip = Process()
         zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
         zip.currentDirectoryURL = staging
@@ -101,5 +106,6 @@ public enum ThreeMFIO {
             let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
             throw ThreeMFError.zipFailed(zip.terminationStatus, output)
         }
+        #endif
     }
 }

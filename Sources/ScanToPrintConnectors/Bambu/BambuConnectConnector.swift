@@ -81,6 +81,7 @@ public struct BambuConnectConnector: PrinterConnector {
         guard let url = Self.url(for: file) else {
             throw ConnectorError.wrongFileType(expected: "gcode.3mf (sliced)", got: file.lastPathComponent)
         }
+        #if os(macOS)
         let open = Process()
         open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         open.arguments = [url.absoluteString]
@@ -91,6 +92,10 @@ public struct BambuConnectConnector: PrinterConnector {
                                                 "route 2 is untested; this may be why")
         }
         return PrintJob(id: UUID().uuidString, printerID: printer.id, fileName: file.lastPathComponent)
+        #else
+        _ = url
+        throw ConnectorError.notImplemented("route 2 opens Bambu Connect on the Mac, not on this device")
+        #endif
     }
 
     public func start(_ job: PrintJob) async throws {

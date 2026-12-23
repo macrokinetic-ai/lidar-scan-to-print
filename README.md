@@ -4,6 +4,15 @@ A small Blender script that turns a scanned mesh (OBJ) into an STL you can
 print, **in real millimetres**, and tells you plainly whether the mesh is
 printable. If it is not, you get no STL and a report that says why.
 
+> **This branch (`app-v1`) adds the Scan to Print system around that script:**
+> an iPhone/iPad scanning app (source only, not yet compiled - `App/`), a Mac
+> helper that rebuilds photos into a checked, scaled 3MF + STL with Apple's
+> PhotogrammetrySession (`scan2print`, works with Command Line Tools alone,
+> no Xcode), a shared Swift mesh-check engine with the same rules as the
+> Blender script (`Sources/ScanToPrintCore`), printer connectors anyone can
+> extend (`Sources/ScanToPrintConnectors`), and synthetic Blender test sets
+> with a known true size (`Tools/blender/`). See "The Swift side" below.
+
 ![Demo: a scanned pawn before cleanup, after cleanup, the report, and a broken mesh that fails](docs/demo.gif)
 
 ([MP4 version](docs/demo.mp4))
@@ -228,6 +237,57 @@ is byte-identical after each run, and the calibration maths.
 
 The demo video and images are rebuilt with `docs/make_demo.sh` (needs ffmpeg
 and Python with Pillow).
+
+## The Swift side (branch app-v1)
+
+One phrase: scan on the phone -> the app says honestly whether the data is
+enough -> the Mac rebuilds, checks, scales -> Bambu Studio opens with the
+model on the plate -> a person presses Print. Nothing ever goes to a
+printer by itself.
+
+```sh
+# Build everything Swift (works with Command Line Tools alone, no Xcode):
+swift build
+
+# Run every check - mesh rules, enough-to-print, skins, connectors,
+# pairing/upload loopback (25 cases):
+swift run selftest
+
+# Does Apple photogrammetry run on this Mac?
+swift run scan2print check-photogrammetry
+
+# Photos -> checked, scaled STL + 3MF + report:
+swift run scan2print build <folder with images/> --longest-mm 75 --detail full
+# add --open to open the 3MF in Bambu Studio (route 1; never prints by itself)
+# add --close-bottom / --close-holes to cap holes (OFF by default; every
+# capped place is listed in the report as amber)
+
+# Check an existing mesh instead of photos:
+swift run scan2print check model.obj --longest-mm 75
+
+# Mac helper for the app (pairing by a code shown here; no open port
+# without pairing):
+swift run scan2print pair     # shows the 6-digit code, waits for the phone
+swift run scan2print serve    # receives projects from paired phones
+```
+
+Synthetic test sets with a KNOWN true size (made pictures, not real scans
+- they prove the pipeline, never the accuracy of a real phone scan):
+
+```sh
+PONY_STL=/path/to/pony-v1-AB.stl OUT_DIR=/tmp/test-sets \
+  Tools/blender/render_test_sets.sh
+```
+
+| Piece | Where | State |
+|---|---|---|
+| Shared mesh checks (same rules as scan_to_print.py, plus close-bottom/holes and naming the open side) | `Sources/ScanToPrintCore` | tested, `swift run selftest` |
+| "Enough to print / Not yet" checks | `Sources/ScanToPrintCore/EnoughToPrint.swift` | tested |
+| Mac helper CLI | `Sources/scan2print` | works end to end on the synthetic sets |
+| Phone-to-Mac transfer + pairing | `Sources/ScanToPrintTransfer` | loopback-tested |
+| Printer connectors + test kit | `Sources/ScanToPrintConnectors` | see its README table |
+| iPhone/iPad app | `App/` | source only, **not compiled** (see App/README.md) |
+| Skins A/B/C | `Skins/` | JSON validated incl. 4.5:1 contrast |
 
 ## Licence
 

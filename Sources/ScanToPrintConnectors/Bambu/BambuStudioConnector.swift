@@ -72,6 +72,7 @@ public struct BambuStudioConnector: PrinterConnector {
         guard let appPath = installedAppPath() else {
             throw ConnectorError.appNotInstalled("Bambu Studio")
         }
+        #if os(macOS)
         // `open -a <app> <file>` opens the file in the running Bambu Studio
         // (or launches it). It never touches the printer.
         let open = Process()
@@ -84,6 +85,12 @@ public struct BambuStudioConnector: PrinterConnector {
         }
         return PrintJob(id: UUID().uuidString, printerID: printer.id,
                         fileName: file.lastPathComponent)
+        #else
+        // On the phone, route 1 hands the project to the Mac helper (see
+        // ScanToPrintTransfer); Bambu Studio opens on the Mac, not here.
+        _ = appPath
+        throw ConnectorError.notImplemented("route 1 opens Bambu Studio on the Mac, not on this device")
+        #endif
     }
 
     public func start(_ job: PrintJob) async throws {
