@@ -67,6 +67,9 @@ public enum EnoughToPrint {
 
     // The bars. One place, shared by phone and Mac, tests pin them.
     public static let minimumPasses = 3
+    /// Without the flipped pass, when the person said the object cannot be
+    /// turned over. The answer then says the bottom was not scanned.
+    public static let minimumPassesBottomSkipped = 2
     public static let minimumUsableImages = 40
     public static let maximumBlurredShare = 0.30
     public static let maximumLowLightShare = 0.30
@@ -76,13 +79,16 @@ public enum EnoughToPrint {
 
     public static func captureChecks(_ stats: CaptureStats) -> [Check] {
         var checks: [Check] = []
+        let passesNeeded = stats.bottomSkippedOnPurpose ? minimumPassesBottomSkipped : minimumPasses
         checks.append(Check(
             name: "scan passes",
-            passed: stats.passesCompleted >= minimumPasses,
-            measured: Double(stats.passesCompleted), threshold: Double(minimumPasses),
-            reason: stats.passesCompleted >= minimumPasses
-                ? "all \(minimumPasses) passes done"
-                : "only \(stats.passesCompleted) of \(minimumPasses) passes done - go around again"))
+            passed: stats.passesCompleted >= passesNeeded,
+            measured: Double(stats.passesCompleted), threshold: Double(passesNeeded),
+            reason: stats.passesCompleted < passesNeeded
+                ? "only \(stats.passesCompleted) of \(passesNeeded) passes done - go around again"
+                : stats.bottomSkippedOnPurpose
+                    ? "\(stats.passesCompleted) passes done, without the bottom"
+                    : "all \(minimumPasses) passes done"))
         checks.append(Check(
             name: "usable pictures",
             passed: stats.usableImageCount >= minimumUsableImages,
@@ -111,7 +117,7 @@ public enum EnoughToPrint {
             measured: stats.bottomCaptured ? 1 : 0, threshold: 1,
             reason: stats.bottomCaptured ? "bottom captured"
                 : stats.bottomSkippedOnPurpose
-                    ? "bottom skipped on purpose - it will stay open unless you choose Close bottom"
+                    ? "the bottom was not scanned, by your choice - it will stay open unless you choose Close bottom"
                     : "the bottom was not captured - turn the object over for the third pass"))
         // Low-angle pictures: only when the capture flow could count them
         // (and not when the bottom was skipped on purpose - then there are

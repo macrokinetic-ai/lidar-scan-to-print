@@ -70,6 +70,11 @@ struct AnswerView: View {
                     .font(model.skin.font(.largeTitle))
                     .foregroundStyle(model.skin.textColor)
             }
+            if project.captureStats?.bottomSkippedOnPurpose == true {
+                Text("The bottom was not scanned")
+                    .font(model.skin.font(.headline))
+                    .foregroundStyle(model.skin.textColor)
+            }
             if meshReport == nil {
                 Text("(from the capture alone - the quick model refines this)")
                     .font(model.skin.font(.caption))

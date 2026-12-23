@@ -73,6 +73,46 @@ public enum CaptureScenarios {
         return results
     }
 
+    /// "Cannot turn it over": two passes are enough, everything else is not eased.
+    public static func skippedBottom() -> [Result] {
+        var results: [Result] = []
+        func check(_ name: String, _ passed: Bool) { results.append((name, passed)) }
+        func stats(_ passes: Int, skipped: Bool, pictures: Int = 80, blurred: Double = 0.05,
+                   dark: Double = 0.02) -> EnoughToPrint.CaptureStats {
+            .init(passesCompleted: passes, usableImageCount: pictures, blurredShare: blurred,
+                  lowLightShare: dark, bottomCaptured: !skipped && passes >= 3,
+                  bottomSkippedOnPurpose: skipped, lowAngleImageCount: skipped ? 0 : nil)
+        }
+        func ring(_ wedge: Double) -> CoverageCheck.Report {
+            CoverageCheck.evaluate(stride(from: 0.0, to: wedge, by: 10).flatMap { azimuth in
+                [15.0, 40.0].map { .init(azimuthDeg: azimuth, elevationDeg: $0) }
+            })
+        }
+        let closed = MeshChecker.check(SyntheticMeshes.closedBox(), longestMM: 60)
+        let open = MeshChecker.check(SyntheticMeshes.boxMissingBottom(), longestMM: 60)
+
+        let skipped = EnoughToPrint.decide(capture: stats(2, skipped: true), coverage: ring(360), mesh: closed)
+        check("skipped bottom, 2 passes, nothing from below: enough", skipped.enough)
+        check("the answer still says the bottom was not scanned",
+              skipped.checks.contains { $0.name == "bottom" && $0.reason.contains("not scanned") })
+        check("skipped bottom, 1 pass: not enough",
+              !EnoughToPrint.decide(capture: stats(1, skipped: true), mesh: closed).enough)
+        check("not skipped, 2 passes: not enough, asks for 3",
+              EnoughToPrint.decide(capture: stats(2, skipped: false), mesh: closed).failedChecks
+                .contains { $0.name == "scan passes" && $0.threshold == 3 })
+        check("not skipped, 3 passes: enough",
+              EnoughToPrint.decide(capture: stats(3, skipped: false), mesh: closed).enough)
+        check("not skipped, nothing from below: not enough",
+              !EnoughToPrint.decide(capture: stats(3, skipped: false), coverage: ring(360), mesh: closed).enough)
+        // Skipping the bottom eases nothing else.
+        check("skipped: too few pictures still fails", !EnoughToPrint.decide(capture: stats(2, skipped: true, pictures: 12), mesh: nil).enough)
+        check("skipped: blur still fails", !EnoughToPrint.decide(capture: stats(2, skipped: true, blurred: 0.6), mesh: nil).enough)
+        check("skipped: darkness still fails", !EnoughToPrint.decide(capture: stats(2, skipped: true, dark: 0.6), mesh: nil).enough)
+        check("skipped: a side never seen still fails", !EnoughToPrint.decide(capture: stats(2, skipped: true), coverage: ring(250), mesh: closed).enough)
+        check("skipped: an open mesh still fails", !EnoughToPrint.decide(capture: stats(2, skipped: true), mesh: open).enough)
+        return results
+    }
+
     public static func passes() -> [Result] {
         var results: [Result] = []
         func check(_ name: String, _ passed: Bool) { results.append((name, passed)) }

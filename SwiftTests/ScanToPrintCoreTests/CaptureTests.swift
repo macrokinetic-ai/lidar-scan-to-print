@@ -8,6 +8,10 @@ final class CaptureTests: XCTestCase {
         for result in try CaptureScenarios.folders() { XCTAssertTrue(result.passed, result.name) }
     }
 
+    func testSkippedBottomNeedsTwoPassesAndEasesNothingElse() {
+        for result in CaptureScenarios.skippedBottom() { XCTAssertTrue(result.passed, result.name) }
+    }
+
     func testPassOrderForNewAndContinuedScans() {
         for result in CaptureScenarios.passes() { XCTAssertTrue(result.passed, result.name) }
     }

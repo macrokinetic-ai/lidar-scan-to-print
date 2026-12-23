@@ -433,6 +433,10 @@ runCase("capture: pass order for new and continued scans") { t in
     for result in CaptureScenarios.passes() { t.check(result.passed, result.name) }
 }
 
+runCase("enough-to-print: a bottom skipped on purpose needs 2 passes, nothing else is eased") { t in
+    for result in CaptureScenarios.skippedBottom() { t.check(result.passed, result.name) }
+}
+
 // Transfer: pairing + upload, loopback on this Mac (Part D route 1 hop) ----
 
 await runAsyncCase("transfer: pair with the right code, upload, wrong code refused") { t in
