@@ -28,7 +28,10 @@ public enum TransferMessage: Codable, Equatable, Sendable {
     case uploadBegin(token: String, projectName: String, fileName: String, byteCount: Int)
     case uploadResult(ok: Bool, detail: String)
 
-    case buildRequest(token: String, projectName: String, longestMM: Double, detail: String)
+    /// `bottomSkippedOnPurpose` is left out by older apps, and unknown to
+    /// older Mac helpers: both then mean "the bottom must have been scanned".
+    case buildRequest(token: String, projectName: String, longestMM: Double, detail: String,
+                      bottomSkippedOnPurpose: Bool? = nil)
     case buildResult(ok: Bool, detail: String, reportJSON: String?)
 }
 

@@ -142,9 +142,11 @@ public final class TransferClient: @unchecked Sendable {
 
     /// Ask the Mac to rebuild the uploaded project. Returns the report JSON.
     public func requestBuild(token: String, projectName: String, longestMM: Double,
-                             detail: String, timeout: Double = 1800) throws -> String? {
+                             detail: String, bottomSkippedOnPurpose: Bool = false,
+                             timeout: Double = 1800) throws -> String? {
         try send(.buildRequest(token: token, projectName: projectName,
-                               longestMM: longestMM, detail: detail))
+                               longestMM: longestMM, detail: detail,
+                               bottomSkippedOnPurpose: bottomSkippedOnPurpose ? true : nil))
         let result = try wait(seconds: timeout, what: "build result") { message in
             if case .buildResult = message { return message }
             return nil

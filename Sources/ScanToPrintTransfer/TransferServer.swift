@@ -33,7 +33,7 @@ public final class TransferServer: @unchecked Sendable {
     public var onEvent: (String) -> Void = { print($0) }
     /// Runs a build when the phone asks. Wired up by scan2print's serve
     /// command; nil = builds refused (upload only).
-    public var buildHandler: ((_ projectDir: URL, _ longestMM: Double, _ detail: String) -> (ok: Bool, detail: String, reportJSON: String?))?
+    public var buildHandler: ((_ projectDir: URL, _ longestMM: Double, _ detail: String, _ bottomSkippedOnPurpose: Bool) -> (ok: Bool, detail: String, reportJSON: String?))?
 
     public static func defaultStoreURL() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -217,7 +217,7 @@ public final class TransferServer: @unchecked Sendable {
                 send(connection, .uploadResult(ok: false, detail: "\(error)"))
             }
 
-        case .buildRequest(let token, let projectName, let longestMM, let detail):
+        case .buildRequest(let token, let projectName, let longestMM, let detail, let bottomSkipped):
             guard isValid(token) else {
                 send(connection, .buildResult(ok: false, detail: "not paired (invalid token)", reportJSON: nil))
                 return nil
@@ -227,7 +227,7 @@ public final class TransferServer: @unchecked Sendable {
                 return nil
             }
             let dir = uploadsDirectory.appendingPathComponent(sanitize(projectName))
-            let result = buildHandler(dir, longestMM, detail)
+            let result = buildHandler(dir, longestMM, detail, bottomSkipped ?? false)
             send(connection, .buildResult(ok: result.ok, detail: result.detail, reportJSON: result.reportJSON))
 
         case .pairChallenge, .pairOK, .pairRefused, .uploadResult, .buildResult:

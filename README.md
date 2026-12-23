@@ -261,6 +261,9 @@ swift run scan2print build <folder with images/> --longest-mm 75 --detail full
 # add --open to open the 3MF in Bambu Studio (route 1; never prints by itself)
 # add --close-bottom / --close-holes to cap holes (OFF by default; every
 # capped place is listed in the report as amber)
+# add --bottom-skipped when the object could not be turned over: missing
+# pictures from below then do not fail it, and the report says the bottom
+# was not scanned (the app sends this choice by itself)
 
 # Check an existing mesh instead of photos:
 swift run scan2print check model.obj --longest-mm 75

@@ -115,7 +115,8 @@ final class MacHelperClient {
             return try client.requestBuild(token: stored.token,
                                            projectName: project.id.uuidString,
                                            longestMM: project.enteredLongestMM ?? 0,
-                                           detail: "full")
+                                           detail: "full",
+                                           bottomSkippedOnPurpose: project.bottomSkippedOnPurpose)
         }
         return nil
     }

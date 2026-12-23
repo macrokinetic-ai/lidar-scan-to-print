@@ -31,9 +31,10 @@ func usage() -> Never {
     usage:
       scan2print check-photogrammetry
       scan2print build <project-folder> --longest-mm MM [--detail preview|reduced|medium|full|raw]
-                 [--open] [--close-bottom] [--close-holes] [--raw-units-per-mm N]
+                 [--open] [--close-bottom] [--close-holes] [--bottom-skipped]
+                 [--raw-units-per-mm N]
       scan2print check <mesh.obj|mesh.stl> --longest-mm MM [-o OUTPUT-FOLDER]
-                 [--close-bottom] [--close-holes] [--raw-units-per-mm N]
+                 [--close-bottom] [--close-holes] [--bottom-skipped] [--raw-units-per-mm N]
 
     --longest-mm MM       the real longest side of the object, measured with a
                           ruler or caliper, in millimetres (this is what the
@@ -42,6 +43,10 @@ func usage() -> Never {
                           "scan's own size" line only (default 1000: metres,
                           which is what PhotogrammetrySession outputs; use 1
                           for a mesh already in mm)
+    --bottom-skipped      the object could not be turned over, so the bottom was
+                          left out on purpose: missing pictures from below do not
+                          fail the build, and the report says the bottom was not
+                          scanned. Every other check stays as strict.
     --open                after a PASS, open the 3MF in Bambu Studio (route 1).
                           Never sends to the printer; you press Print there.
     """)
@@ -52,6 +57,7 @@ struct CommonOptions {
     var longestMM: Double?
     var closeBottom = false
     var closeHoles = false
+    var bottomSkipped = false
     var rawUnitsPerMM = 1000.0
     var detail = Photogrammetry.Detail.full
     var open = false
@@ -80,6 +86,7 @@ func parseOptions(_ args: [String]) -> CommonOptions {
             options.detail = d
         case "--close-bottom": options.closeBottom = true
         case "--close-holes": options.closeHoles = true
+        case "--bottom-skipped": options.bottomSkipped = true
         case "--open": options.open = true
         case "-o", "--output": options.outputDir = value(a)
         case "-h", "--help": usage()
@@ -95,7 +102,7 @@ func parseOptions(_ args: [String]) -> CommonOptions {
 /// Coverage from a synthetic set's manifest.json (true angles, written by
 /// Tools/blender/render_test_sets.py) - the fallback when the session gave
 /// no solved poses. Real scans have no manifest; they use solved poses.
-func manifestCoverage(imagesDir: String) -> CoverageCheck.Report? {
+func manifestCoverage(imagesDir: String, bottomSkipped: Bool) -> CoverageCheck.Report? {
     for candidate in [imagesDir + "/manifest.json",
                       (imagesDir as NSString).deletingLastPathComponent + "/manifest.json"] {
         guard let data = FileManager.default.contents(atPath: candidate),
@@ -107,7 +114,7 @@ func manifestCoverage(imagesDir: String) -> CoverageCheck.Report? {
             return CoverageCheck.CameraSample(azimuthDeg: azimuth, elevationDeg: elevation)
         }
         guard !samples.isEmpty else { continue }
-        return CoverageCheck.evaluate(samples)
+        return CoverageCheck.evaluate(samples, bottomSkippedOnPurpose: bottomSkipped)
     }
     return nil
 }
@@ -123,15 +130,8 @@ func checkAndWrite(mesh: Mesh, longestMM: Double, options: CommonOptions, output
     checkOptions.closeHoles = options.closeHoles
 
     var report = MeshChecker.check(mesh, longestMM: longestMM, options: checkOptions)
-    report.coverage = coverage
-    if let coverage, !coverage.passed {
-        // A watertight mesh over unseen sides is INVENTED surface - Apple's
-        // engine closes such holes itself, so coverage failure beats a
-        // clean mesh check (job 2, point 4). No STL from guessed geometry.
-        if report.status == .pass { report.reasons = [] }
-        report.status = .fail
-        report.reasons.append(contentsOf: coverage.failures)
-    }
+    // Fails the report when a side was never seen: no STL from guessed geometry.
+    report.apply(coverage: coverage, bottomSkippedOnPurpose: options.bottomSkipped)
 
     let fm = FileManager.default
     try? fm.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
@@ -289,9 +289,10 @@ case "build":
         var coverage: CoverageCheck.Report?
         if !positions.isEmpty, let bb = mesh.boundingBox() {
             let centre = (bb.min + bb.max) * 0.5
-            coverage = CoverageCheck.check(positions: positions, centre: centre)
+            coverage = CoverageCheck.check(positions: positions, centre: centre,
+                                           bottomSkippedOnPurpose: options.bottomSkipped)
             print("coverage: \(positions.count) solved cameras, \(coverage!.lowAngleCount) from below")
-        } else if let fallback = manifestCoverage(imagesDir: imagesDir) {
+        } else if let fallback = manifestCoverage(imagesDir: imagesDir, bottomSkipped: options.bottomSkipped) {
             coverage = fallback
             print("coverage: no solved poses; using the synthetic set's manifest.json angles")
         } else {
@@ -371,9 +372,10 @@ case "serve":
     do {
         let server = try TransferServer(uploadsDirectory: uploads)
         server.onEvent = { print($0) }
-        server.buildHandler = { projectDir, longestMM, detail in
+        server.buildHandler = { projectDir, longestMM, detail, bottomSkipped in
             var buildOptions = options
             buildOptions.longestMM = longestMM
+            buildOptions.bottomSkipped = bottomSkipped // this project's own choice
             buildOptions.detail = Photogrammetry.Detail(rawValue: detail) ?? .full
             // Unzip if the phone sent a zip; otherwise expect images already.
             let zips = (try? FileManager.default.contentsOfDirectory(atPath: projectDir.path))?
@@ -409,9 +411,10 @@ case "serve":
                     var coverage: CoverageCheck.Report?
                     if !positionsYUp.isEmpty, let bb = mesh.boundingBox() {
                         coverage = CoverageCheck.check(positions: positionsYUp.map(Mesh.yUpToZUp),
-                                                       centre: (bb.min + bb.max) * 0.5)
+                                                       centre: (bb.min + bb.max) * 0.5,
+                                                       bottomSkippedOnPurpose: bottomSkipped)
                     } else {
-                        coverage = manifestCoverage(imagesDir: imagesDir)
+                        coverage = manifestCoverage(imagesDir: imagesDir, bottomSkipped: bottomSkipped)
                     }
                     let code = checkAndWrite(mesh: mesh, longestMM: longestMM,
                                              options: buildOptions, outputDir: outputDir,

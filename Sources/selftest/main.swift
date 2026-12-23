@@ -437,6 +437,10 @@ runCase("enough-to-print: a bottom skipped on purpose needs 2 passes, nothing el
     for result in CaptureScenarios.skippedBottom() { t.check(result.passed, result.name) }
 }
 
+runCase("mac: a bottom skipped on purpose passes, says so, and is never closed in silence") { t in
+    for result in CaptureScenarios.skippedBottomOnMac() { t.check(result.passed, result.name) }
+}
+
 // Transfer: pairing + upload, loopback on this Mac (Part D route 1 hop) ----
 
 await runAsyncCase("transfer: pair with the right code, upload, wrong code refused") { t in
@@ -479,6 +483,23 @@ await runAsyncCase("transfer: pair with the right code, upload, wrong code refus
         let uploaded = uploads.appendingPathComponent("proj-1/sample.txt")
         let roundTrip = try? String(contentsOf: uploaded, encoding: .utf8)
         t.checkEqual(roundTrip ?? "", "hello scan2print", "uploaded bytes match")
+
+        // The "cannot turn it over" choice reaches the build; default is no.
+        var choices: [Bool] = []
+        server.buildHandler = { _, _, _, bottomSkipped in
+            choices.append(bottomSkipped)
+            return (true, "PASS", nil)
+        }
+        for skipped in [false, true] {
+            _ = try client.requestBuild(token: token, projectName: "proj-1", longestMM: 60, detail: "full",
+                                        bottomSkippedOnPurpose: skipped, timeout: 10)
+        }
+        t.checkEqual(choices, [false, true], "bottom choice at the build")
+        // What an app from before this field sends still decodes.
+        let oldRequest = #"{"buildRequest":{"token":"t","projectName":"p","longestMM":60,"detail":"full"}}"#
+        let decoded = try JSONDecoder().decode(TransferMessage.self, from: Data(oldRequest.utf8))
+        t.checkEqual(decoded, .buildRequest(token: "t", projectName: "p", longestMM: 60, detail: "full"),
+                     "a request without the field")
 
         // A made-up token is refused.
         let intruder = TransferClient(host: "127.0.0.1", port: port)

@@ -92,13 +92,19 @@ public enum CoverageCheck {
         return y >= 0 ? "the back" : "the front"
     }
 
-    public static func check(positions: [Vec3], centre: Vec3) -> Report {
-        evaluate(samples(positions: positions, centre: centre))
+    public static func check(positions: [Vec3], centre: Vec3,
+                             bottomSkippedOnPurpose: Bool = false) -> Report {
+        evaluate(samples(positions: positions, centre: centre),
+                 bottomSkippedOnPurpose: bottomSkippedOnPurpose)
     }
 
     /// Same bars, straight from angle samples (used by the manifest.json
     /// fallback for synthetic sets, where the true angles are known).
-    public static func evaluate(_ all: [CameraSample]) -> Report {
+    ///
+    /// `bottomSkippedOnPurpose`: the person said the object cannot be turned
+    /// over. The pictures from below are then still counted, but missing ones
+    /// are no failure. The walk-around bar does not change.
+    public static func evaluate(_ all: [CameraSample], bottomSkippedOnPurpose: Bool = false) -> Report {
         let walk = all.filter { walkBandElevation.contains($0.elevationDeg) }
         let low = all.filter { $0.elevationDeg <= lowBandMaxElevation }
 
@@ -121,6 +127,7 @@ public enum CoverageCheck {
                 (walkCentre - walkGap / 2).truncatingRemainder(dividingBy: 360),
                 (walkCentre + walkGap / 2).truncatingRemainder(dividingBy: 360)))
         }
+        if bottomSkippedOnPurpose { return report }
         if low.count < minLowAngleCount {
             report.failures.append(
                 "only \(low.count) pictures from below (need \(minLowAngleCount)): " +

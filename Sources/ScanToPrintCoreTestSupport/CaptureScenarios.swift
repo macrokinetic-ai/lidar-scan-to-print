@@ -113,6 +113,45 @@ public enum CaptureScenarios {
         return results
     }
 
+    /// The same choice on the Mac: what `scan2print build` reports.
+    public static func skippedBottomOnMac() -> [Result] {
+        var results: [Result] = []
+        func check(_ name: String, _ passed: Bool) { results.append((name, passed)) }
+        func report(_ mesh: Mesh, seen: Double = 360, skipped: Bool, closeBottom: Bool = false) -> ScanCheckReport {
+            let cameras = stride(from: 0.0, to: seen, by: 10).map {
+                CoverageCheck.CameraSample(azimuthDeg: $0, elevationDeg: 15)
+            }
+            var options = MeshChecker.Options()
+            options.closeBottom = closeBottom
+            var report = MeshChecker.check(mesh, longestMM: 60, options: options)
+            report.apply(coverage: CoverageCheck.evaluate(cameras, bottomSkippedOnPurpose: skipped),
+                         bottomSkippedOnPurpose: skipped)
+            return report
+        }
+        let closed = SyntheticMeshes.closedBox(), open = SyntheticMeshes.boxMissingBottom()
+
+        let asToday = report(closed, skipped: false)
+        check("without the choice, nothing from below still fails",
+              asToday.status == .fail && asToday.reasons.contains { $0.contains("pictures from below") })
+        let skipped = report(closed, skipped: true)
+        check("with the choice it passes", skipped.status == .pass)
+        check("the report says not scanned, and made up by the app",
+              skipped.reasons.contains { $0.contains("NOT scanned") && $0.contains("made up by the app, not measured") })
+        check("the report never claims the under side was seen",
+              !skipped.formatted().contains("the under side were really seen"))
+        check("a side never seen still fails", report(closed, seen: 250, skipped: true).status == .fail)
+        let hole = report(open, skipped: true)
+        check("an open bottom is not closed by itself: it fails and names --close-bottom",
+              hole.status == .fail && hole.closedPlaces.isEmpty
+              && hole.reasons.contains { $0.contains("--close-bottom") })
+        let capped = report(open, skipped: true, closeBottom: true)
+        check("--close-bottom closes it, listed as closed by the tool and as made up",
+              capped.status == .pass && capped.closedPlaces.map(\.side) == ["the bottom"]
+              && capped.formatted().contains("closed by tool")
+              && capped.reasons.contains { $0.contains("made up by the app") })
+        return results
+    }
+
     public static func passes() -> [Result] {
         var results: [Result] = []
         func check(_ name: String, _ passed: Bool) { results.append((name, passed)) }

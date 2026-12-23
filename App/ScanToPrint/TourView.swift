@@ -37,7 +37,7 @@ struct TourView: View {
         case "detail": ProjectDetailView(project: project)
         case "scan": ScanCaptureView(project: project)
         case "size": SizeEntryView(project: project)
-        case "answer": AnswerView(project: project)
+        case "answer", "answer-skipped": AnswerView(project: project)
         case "print": PrintView(project: project)
         case "skins": SkinPickerView()
         case "pair": MacPairingView()
@@ -72,6 +72,11 @@ struct TourView: View {
                 seeded.coverage = CaptureStatsBuilder.manifestCoverage(for: seeded)
                 if (seeded.coverage?.lowAngleCount ?? 0) == 0 {
                     seeded.captureStats?.bottomCaptured = false
+                }
+                if screen == "answer-skipped" { // "Cannot turn it over"
+                    seeded.passesCompleted = 2
+                    seeded.bottomSkippedOnPurpose = true
+                    seeded.captureStats = CaptureStatsBuilder.stats(for: seeded)
                 }
                 seeded.lastAnswer = EnoughToPrint.decide(capture: seeded.captureStats!,
                                                          coverage: seeded.coverage, mesh: nil)
