@@ -69,8 +69,17 @@ def build_parser():
 
 
 def make_speckle_material():
-    """A fine grey speckle so photogrammetry (which matches point features
-    across photos) has something to lock onto. A bare grey STL has none."""
+    """Multi-scale texture so photogrammetry can align the photos and match
+    points. Two layers, both needed:
+
+    - LARGE coloured patches (noise through a multi-colour ramp, patches a
+      couple of cm across): unique landmarks, so image alignment can tell
+      one part of the surface from another. A uniform fine speckle alone
+      is statistically the same everywhere and PhotogrammetrySession's
+      imageAlignment stage fails on it (tried: processError every time).
+    - FINE speckle (a few mm): dense local detail for the dense
+      reconstruction once alignment has succeeded.
+    """
     import bpy
     mat = bpy.data.materials.new("Speckle")
     mat.use_nodes = True
@@ -79,27 +88,42 @@ def make_speckle_material():
     nodes.clear()
     out = nodes.new("ShaderNodeOutputMaterial")
     bsdf = nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf.inputs["Roughness"].default_value = 0.55
+    bsdf.inputs["Roughness"].default_value = 0.6
     tex_coord = nodes.new("ShaderNodeTexCoord")
-    mapping = nodes.new("ShaderNodeMapping")
-    # Object-space coords here are real millimetres (object origin at its own
-    # centre). Scale 0.3 gives speckles a few mm across - fine enough for
-    # photogrammetry's point matching, coarse enough to actually show up at
-    # render resolution (220x was tried first and aliased to flat grey).
-    mapping.inputs["Scale"].default_value = (0.3, 0.3, 0.3)
-    noise = nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 6.0
-    noise.inputs["Detail"].default_value = 6.0
-    noise.inputs["Roughness"].default_value = 0.75
-    ramp = nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].position = 0.42
-    ramp.color_ramp.elements[0].color = (0.45, 0.43, 0.40, 1.0)
-    ramp.color_ramp.elements[1].position = 0.58
-    ramp.color_ramp.elements[1].color = (0.82, 0.80, 0.78, 1.0)
-    links.new(tex_coord.outputs["Object"], mapping.inputs["Vector"])
-    links.new(mapping.outputs["Vector"], noise.inputs["Vector"])
-    links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
-    links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+
+    # Layer 1: Voronoi cells ~8 mm across, each a random flat colour -
+    # strong, unique landmarks all over the surface.
+    big_noise = nodes.new("ShaderNodeTexVoronoi")
+    big_noise.inputs["Scale"].default_value = 0.12
+    big_noise.inputs["Randomness"].default_value = 1.0
+
+    # Layer 2: fine speckle, a couple of mm, darkens cells locally.
+    fine_noise = nodes.new("ShaderNodeTexNoise")
+    fine_noise.inputs["Scale"].default_value = 0.9
+    fine_noise.inputs["Detail"].default_value = 5.0
+    fine_range = nodes.new("ShaderNodeMapRange")  # 0..1 -> 0.55..1.1
+    fine_range.inputs["To Min"].default_value = 0.55
+    fine_range.inputs["To Max"].default_value = 1.1
+
+    mix = nodes.new("ShaderNodeMix")
+    mix.data_type = 'RGBA'
+    mix.blend_type = 'MULTIPLY'
+
+    # ShaderNodeMix has one "A"/"B"/"Result" socket per data type and
+    # name-lookup returns the (hidden) float one, so pick by socket type.
+    def socket(sockets, name, sock_type):
+        for s in sockets:
+            if s.name == name and s.type == sock_type:
+                return s
+        raise KeyError(f"{name}/{sock_type}")
+
+    socket(mix.inputs, "Factor", 'VALUE').default_value = 1.0
+    links.new(tex_coord.outputs["Object"], big_noise.inputs["Vector"])
+    links.new(tex_coord.outputs["Object"], fine_noise.inputs["Vector"])
+    links.new(fine_noise.outputs["Fac"], fine_range.inputs["Value"])
+    links.new(big_noise.outputs["Color"], socket(mix.inputs, "A", 'RGBA'))
+    links.new(fine_range.outputs["Result"], socket(mix.inputs, "B", 'RGBA'))
+    links.new(socket(mix.outputs, "Result", 'RGBA'), bsdf.inputs["Base Color"])
     links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
 

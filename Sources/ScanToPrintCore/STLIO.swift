@@ -35,6 +35,38 @@ public enum STLIO {
         try data.write(to: URL(fileURLWithPath: path))
     }
 
+    /// Load a binary STL as a Mesh. Every triangle gets its own 3 vertices
+    /// (that is how STL stores them); run MeshChecker (whose cleanup welds
+    /// duplicates) before judging topology, or the whole mesh looks like
+    /// loose triangles.
+    public static func load(path: String) throws -> Mesh {
+        guard FileManager.default.fileExists(atPath: path) else { throw MeshIOError.fileNotFound(path) }
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        guard data.count >= 84 else { throw MeshIOError.malformed("STL shorter than header") }
+        let count = Int(data[80...83].withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }.littleEndian)
+        guard data.count == 84 + 50 * count else {
+            throw MeshIOError.malformed("binary STL size mismatch (ASCII STL is not supported; export binary)")
+        }
+        func readFloat(at offset: Int) -> Double {
+            let bits = data[offset..<offset+4].withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }.littleEndian
+            return Double(Float32(bitPattern: bits))
+        }
+        var mesh = Mesh()
+        mesh.vertices.reserveCapacity(count * 3)
+        mesh.triangles.reserveCapacity(count)
+        for i in 0..<count {
+            let base = 84 + 50 * i + 12
+            let start = mesh.vertices.count
+            for k in 0..<3 {
+                let off = base + 12 * k
+                mesh.vertices.append(Vec3(readFloat(at: off), readFloat(at: off + 4), readFloat(at: off + 8)))
+            }
+            mesh.triangles.append(IndexTriangle(start, start + 1, start + 2))
+        }
+        guard !mesh.triangles.isEmpty else { throw MeshIOError.noFaces(vertexCount: 0) }
+        return mesh
+    }
+
     /// For the test suite: triangle count and axis-aligned bounding box of a
     /// binary STL file, independent of `Mesh`/`STLIO.write` so a round-trip
     /// bug cannot hide from its own test.

@@ -9,6 +9,8 @@
 import Foundation
 import ScanToPrintCore
 import ScanToPrintCoreTestSupport
+import ScanToPrintConnectors
+import ScanToPrintTransfer
 
 print("scan2print selftest (Command Line Tools, no Xcode needed)")
 print(String(repeating: "=", count: 64))
@@ -124,6 +126,313 @@ runCase("OBJ round-trip") { t in
         t.checkEqual(loaded.triangles.count, box.triangles.count, "triangle count")
     } catch {
         t.check(false, "threw \(error)")
+    }
+}
+
+// "Enough to print" layer (Part C / app answer screen) ----------------------
+
+runCase("enough-to-print: a clean capture with a clean mesh is enough") { t in
+    let stats = EnoughToPrint.CaptureStats(passesCompleted: 3, usableImageCount: 80,
+                                           blurredShare: 0.05, lowLightShare: 0.02,
+                                           bottomCaptured: true)
+    let mesh = MeshChecker.check(SyntheticMeshes.closedBox(), longestMM: 60.0)
+    let answer = EnoughToPrint.decide(capture: stats, mesh: mesh)
+    t.check(answer.enough, "enough: failed checks \(answer.failedChecks.map(\.reason))")
+}
+
+runCase("enough-to-print: too few pictures fails with the number and a reason") { t in
+    let stats = EnoughToPrint.CaptureStats(passesCompleted: 3, usableImageCount: 12,
+                                           blurredShare: 0.05, lowLightShare: 0.02,
+                                           bottomCaptured: true)
+    let answer = EnoughToPrint.decide(capture: stats, mesh: nil)
+    t.check(!answer.enough, "not enough")
+    let failed = answer.failedChecks
+    t.checkEqual(failed.count, 1, "exactly one failed check")
+    t.check(failed.first?.name == "usable pictures", "the right check failed: \(failed.map(\.name))")
+    t.check(failed.first?.reason.contains("12") ?? false, "reason carries the number")
+}
+
+runCase("enough-to-print: blurred capture fails the blur check") { t in
+    let stats = EnoughToPrint.CaptureStats(passesCompleted: 3, usableImageCount: 80,
+                                           blurredShare: 0.6, lowLightShare: 0.02,
+                                           bottomCaptured: true)
+    let answer = EnoughToPrint.decide(capture: stats, mesh: nil)
+    t.check(!answer.enough, "not enough")
+    t.check(answer.failedChecks.contains { $0.name == "blur" && $0.reason.contains("slower") },
+            "blur check failed with 'move slower' advice")
+}
+
+runCase("enough-to-print: open bottom in the mesh names the bottom") { t in
+    let stats = EnoughToPrint.CaptureStats(passesCompleted: 3, usableImageCount: 80,
+                                           blurredShare: 0.05, lowLightShare: 0.02,
+                                           bottomCaptured: false)
+    let mesh = MeshChecker.check(SyntheticMeshes.boxMissingBottom(), longestMM: 60.0)
+    let answer = EnoughToPrint.decide(capture: stats, mesh: mesh)
+    t.check(!answer.enough, "not enough")
+    t.check(answer.missingSides.contains("the bottom"), "missingSides names the bottom: \(answer.missingSides)")
+    t.check(answer.failedChecks.contains { $0.name == "bottom" }, "capture bottom check failed too")
+}
+
+runCase("enough-to-print: bottom skipped on purpose is allowed, but said") { t in
+    let stats = EnoughToPrint.CaptureStats(passesCompleted: 3, usableImageCount: 80,
+                                           blurredShare: 0.05, lowLightShare: 0.02,
+                                           bottomCaptured: false, bottomSkippedOnPurpose: true)
+    let answer = EnoughToPrint.decide(capture: stats, mesh: nil)
+    t.check(answer.checks.first { $0.name == "bottom" }?.passed ?? false, "bottom check passes")
+    t.check(answer.checks.first { $0.name == "bottom" }?.reason.contains("stay open") ?? false,
+            "the reason says the bottom stays open")
+}
+
+// Skins (Part D, testable without Xcode) -------------------------------------
+
+runCase("skins: A, B and C all parse and pass the contrast test") { t in
+    let skinsDir = URL(fileURLWithPath: #filePath) // Sources/selftest/main.swift
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Skins")
+    for file in ["A-cream-green.json", "B-white-orange.json", "C-charcoal-brass.json"] {
+        do {
+            let skin = try Skin.load(from: skinsDir.appendingPathComponent(file))
+            let failures = skin.validationFailures()
+            t.check(failures.isEmpty, "\(file): \(failures)")
+        } catch {
+            t.check(false, "\(file) failed to load: \(error)")
+        }
+    }
+}
+
+runCase("skins: low contrast and missing values are refused") { t in
+    var bad = Skin(name: "Bad", colors: .init(background: "#FFFFFF", surface: "#FFFFFF",
+                                              text: "#CCCCCC", accent: "#EEEEEE",
+                                              accentText: "#FFFFFF"),
+                   fontName: "system", cornerRadius: 12,
+                   light: .init(directionDegrees: 0, warmth: 0.5), objectMaterial: "matte")
+    t.check(!bad.validationFailures().isEmpty, "grey-on-white skin is refused")
+    bad.colors.text = "not-a-colour"
+    t.check(bad.validationFailures().contains { $0.contains("not-a-colour") }, "bad hex is named")
+    let ratio = Skin.contrastRatio("#000000", "#FFFFFF")
+    t.checkClose(ratio ?? 0, 21.0, accuracy: 0.1, "black on white is 21:1")
+}
+
+// Connector tests (Part E) -------------------------------------------------
+
+func runAsyncCase(_ name: String, _ body: (MiniTest) async -> Void) async {
+    let t = MiniTest(name)
+    await body(t)
+    allFailures[name] = t.failures
+    allPassCounts[name] = t.passCount
+    if t.failures.isEmpty {
+        print("ok   \(name)  (\(t.passCount) checks)")
+    } else {
+        print("FAIL \(name)")
+        for f in t.failures { print("       - \(f)") }
+    }
+}
+
+func writeSample3MF() throws -> URL {
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".3mf")
+    var box = SyntheticMeshes.closedBox(sx: 60, sy: 40, sz: 20)
+    box = MeshTopology.makeWindingConsistent(box)
+    try ThreeMFIO.write(box, to: tmp.path)
+    return tmp
+}
+
+await runAsyncCase("3MF writer produces a zip that /usr/bin/unzip accepts") { t in
+    do {
+        let file = try writeSample3MF()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let unzip = Process()
+        unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        unzip.arguments = ["-t", file.path] // test archive integrity
+        let pipe = Pipe()
+        unzip.standardOutput = pipe; unzip.standardError = pipe
+        try unzip.run(); unzip.waitUntilExit()
+        let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        t.checkEqual(unzip.terminationStatus, 0, "unzip -t exit status (output: \(output.prefix(300)))")
+        t.check(output.contains("3D/3dmodel.model"), "archive lists 3D/3dmodel.model")
+    } catch {
+        t.check(false, "threw \(error)")
+    }
+}
+
+await runAsyncCase("connector test kit: fake printer passes, and send() never prints") { t in
+    do {
+        let fake = FakePrinterConnector()
+        let sample = try writeSample3MF()
+        defer { try? FileManager.default.removeItem(at: sample) }
+        let failures = await ConnectorTestKit.run(fake, sampleFile: sample)
+        t.check(failures.isEmpty, "test kit failures: \(failures)")
+        let printing = await fake.anythingPrinting
+        t.check(!printing, "nothing printed without start()")
+
+        // The full loop: send -> start (the human tap) -> status to the end.
+        guard let printer = await fake.find().first else {
+            t.check(false, "fake printer not found"); return
+        }
+        let job = try await fake.send(sample, to: printer)
+        let afterSend = await fake.status(job)
+        t.checkEqual(afterSend, .sent, "status after send")
+        try await fake.start(job)
+        var sawFinished = false
+        for _ in 0..<5 {
+            if case .finished = await fake.status(job) { sawFinished = true; break }
+        }
+        t.check(sawFinished, "job finishes after start")
+    } catch {
+        t.check(false, "threw \(error)")
+    }
+}
+
+await runAsyncCase("connector test kit: example connector passes") { t in
+    do {
+        let spool = FileManager.default.temporaryDirectory.appendingPathComponent("selftest-spool-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: spool) }
+        let example = ExampleConnector(spoolDirectory: spool)
+        let sample = try writeSample3MF()
+        defer { try? FileManager.default.removeItem(at: sample) }
+        let failures = await ConnectorTestKit.run(example, sampleFile: sample)
+        t.check(failures.isEmpty, "test kit failures: \(failures)")
+    } catch {
+        t.check(false, "threw \(error)")
+    }
+}
+
+await runAsyncCase("Bambu route 1: 3MF only, never starts a print, URL form is right") { t in
+    // Pretend the app is installed, without touching /Applications: route 1
+    // must refuse non-3MF files and must throw manualStart from start().
+    let connector = BambuStudioConnector(installedAppPath: { "/pretend/BambuStudio.app" })
+    let printers = await connector.find()
+    t.checkEqual(printers.count, 1, "find() offers the app as the route")
+
+    do {
+        let notA3MF = FileManager.default.temporaryDirectory.appendingPathComponent("x.stl")
+        try "not a 3mf".write(to: notA3MF, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: notA3MF) }
+        _ = try await connector.send(notA3MF, to: printers[0])
+        t.check(false, "send() accepted a non-3MF file")
+    } catch let error as ConnectorError {
+        if case .wrongFileType = error { t.check(true, "") } else {
+            t.check(false, "wrong error for non-3MF: \(error)")
+        }
+    } catch {
+        t.check(false, "unexpected error type: \(error)")
+    }
+
+    do {
+        try await connector.start(PrintJob(id: "j", printerID: "p", fileName: "f.3mf"))
+        t.check(false, "start() must throw manualStart on route 1")
+    } catch let error as ConnectorError {
+        if case .manualStart = error { t.check(true, "") } else {
+            t.check(false, "wrong error from start(): \(error)")
+        }
+    } catch {
+        t.check(false, "unexpected error type: \(error)")
+    }
+
+    let url = BambuStudioConnector.url(for: URL(fileURLWithPath: "/tmp/a model.3mf"))
+    t.check(url?.scheme == "bambustudioopen", "bambustudioopen:// scheme")
+    t.check(BambuStudioConnector.url(for: URL(fileURLWithPath: "/tmp/a.stl")) == nil,
+            "url(for:) refuses non-3MF (Bambu's rule: 3MF only)")
+}
+
+await runAsyncCase("Bambu route 2 (not tested against the real app): URL form and file rules") { t in
+    let connector = BambuConnectConnector(installedAppPath: { "/pretend/Bambu Connect.app" })
+    // Route 2 must refuse an UNSLICED 3mf - it takes .gcode.3mf only.
+    do {
+        let unsliced = FileManager.default.temporaryDirectory.appendingPathComponent("y.3mf")
+        try "x".write(to: unsliced, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: unsliced) }
+        let printers = await connector.find()
+        _ = try await connector.send(unsliced, to: printers[0])
+        t.check(false, "send() accepted an unsliced 3mf on route 2")
+    } catch let error as ConnectorError {
+        if case .wrongFileType = error { t.check(true, "") } else {
+            t.check(false, "wrong error: \(error)")
+        }
+    } catch {
+        t.check(false, "unexpected error type: \(error)")
+    }
+
+    let url = BambuConnectConnector.url(for: URL(fileURLWithPath: "/tmp/part.gcode.3mf"))
+    t.check(url?.scheme == "bambu-connect", "bambu-connect:// scheme")
+    t.check(url?.host == "import-file", "import-file host")
+    t.check(url?.query?.contains("version=1.0.0") == true, "version=1.0.0 present")
+    t.check(BambuConnectConnector.url(for: URL(fileURLWithPath: "/tmp/part.3mf")) == nil,
+            "url(for:) refuses an unsliced 3mf")
+}
+
+// Transfer: pairing + upload, loopback on this Mac (Part D route 1 hop) ----
+
+await runAsyncCase("transfer: pair with the right code, upload, wrong code refused") { t in
+    do {
+        let tmpBase = FileManager.default.temporaryDirectory
+            .appendingPathComponent("selftest-transfer-\(UUID().uuidString)")
+        let uploads = tmpBase.appendingPathComponent("uploads")
+        let store = tmpBase.appendingPathComponent("paired.json")
+        defer { try? FileManager.default.removeItem(at: tmpBase) }
+
+        let server = try TransferServer(uploadsDirectory: uploads, storeURL: store,
+                                        advertise: false,
+                                        requirePairedToStart: false, pairingCode: "123456")
+        server.onEvent = { _ in }
+        server.start()
+        Thread.sleep(forTimeInterval: 0.4)
+        let port = server.actualPort
+        t.check(port != 0, "server bound a port")
+
+        // Wrong code is refused.
+        let badClient = TransferClient(host: "127.0.0.1", port: port)
+        badClient.start()
+        do {
+            _ = try badClient.pair(code: "000000", timeout: 10)
+            t.check(false, "pairing with the wrong code succeeded")
+        } catch { t.check(true, "") }
+        badClient.cancel()
+
+        // The window stays open (one pairing per window, and the failed try
+        // must not have burned it) - pair properly now.
+        let client = TransferClient(host: "127.0.0.1", port: port)
+        client.start()
+        let token = try client.pair(code: "123456", timeout: 10)
+        t.check(!token.isEmpty, "got a token")
+
+        // Upload a small file with the token.
+        let sample = tmpBase.appendingPathComponent("sample.txt")
+        try "hello scan2print".write(to: sample, atomically: true, encoding: .utf8)
+        try client.upload(token: token, projectName: "proj-1", file: sample, timeout: 20)
+        let uploaded = uploads.appendingPathComponent("proj-1/sample.txt")
+        let roundTrip = try? String(contentsOf: uploaded, encoding: .utf8)
+        t.checkEqual(roundTrip ?? "", "hello scan2print", "uploaded bytes match")
+
+        // A made-up token is refused.
+        let intruder = TransferClient(host: "127.0.0.1", port: port)
+        intruder.start()
+        do {
+            try intruder.upload(token: "forged-token", projectName: "proj-1", file: sample, timeout: 10)
+            t.check(false, "upload with a forged token succeeded")
+        } catch { t.check(true, "") }
+        intruder.cancel()
+        client.cancel()
+        server.stop()
+
+        // Tokens persisted - a new server (no pairing window) accepts them.
+        let tokens = TransferServer.loadPairedTokens(from: store)
+        t.check(tokens.contains(token), "token persisted for `scan2print serve`")
+    } catch {
+        t.check(false, "threw \(error)")
+    }
+}
+
+await runAsyncCase("transfer: serve refuses to start before anything paired") { t in
+    let tmpBase = FileManager.default.temporaryDirectory
+        .appendingPathComponent("selftest-noserve-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: tmpBase) }
+    do {
+        _ = try TransferServer(uploadsDirectory: tmpBase.appendingPathComponent("uploads"),
+                               storeURL: tmpBase.appendingPathComponent("paired.json"),
+                               advertise: false)
+        t.check(false, "server started with no paired devices and no pairing window")
+    } catch {
+        t.check("\(error.localizedDescription)".contains("pair"), "refusal names pairing: \(error.localizedDescription)")
     }
 }
 

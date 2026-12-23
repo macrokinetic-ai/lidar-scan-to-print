@@ -1,3 +1,380 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 MacroKinetic MediaTech Limited
-print("scan2print placeholder")
+//
+// scan2print - the Mac helper (job file Part B).
+//
+//   scan2print check-photogrammetry
+//       Says whether PhotogrammetrySession runs on this Mac (it does with
+//       Command Line Tools alone; no Xcode needed) - Part B.1.
+//
+//   scan2print build <project folder> --longest-mm 75 --detail full [--open]
+//       <project folder>/images/*.png|jpg|heic -> rebuild (Photogrammetry-
+//       Session) -> clean -> scale by the longest side -> mesh check ->
+//       <project folder>/output/model.stl + model.3mf + report.json +
+//       report.txt. --open then opens the 3MF in Bambu Studio (route 1).
+//       It NEVER sends anything to the printer.
+//
+//   scan2print check <mesh.obj|mesh.stl> --longest-mm 75 [-o outdir]
+//       The same clean/scale/check/write, starting from an existing mesh
+//       instead of photos (useful for testing, and for meshes from other
+//       scanners).
+//
+// Close-bottom / close-holes are OFF unless asked (--close-bottom,
+// --close-holes); everything they close is listed in the report as amber.
+import Foundation
+import ScanToPrintCore
+import ScanToPrintConnectors
+import ScanToPrintTransfer
+
+func usage() -> Never {
+    print("""
+    usage:
+      scan2print check-photogrammetry
+      scan2print build <project-folder> --longest-mm MM [--detail preview|reduced|medium|full|raw]
+                 [--open] [--close-bottom] [--close-holes] [--raw-units-per-mm N]
+      scan2print check <mesh.obj|mesh.stl> --longest-mm MM [-o OUTPUT-FOLDER]
+                 [--close-bottom] [--close-holes] [--raw-units-per-mm N]
+
+    --longest-mm MM       the real longest side of the object, measured with a
+                          ruler or caliper, in millimetres (this is what the
+                          output is scaled by - always measure, never guess)
+    --raw-units-per-mm N  how many of the input mesh's units make 1 mm, for the
+                          "scan's own size" line only (default 1000: metres,
+                          which is what PhotogrammetrySession outputs; use 1
+                          for a mesh already in mm)
+    --open                after a PASS, open the 3MF in Bambu Studio (route 1).
+                          Never sends to the printer; you press Print there.
+    """)
+    exit(2)
+}
+
+struct CommonOptions {
+    var longestMM: Double?
+    var closeBottom = false
+    var closeHoles = false
+    var rawUnitsPerMM = 1000.0
+    var detail = Photogrammetry.Detail.full
+    var open = false
+    var outputDir: String?
+    var positional: [String] = []
+}
+
+func parseOptions(_ args: [String]) -> CommonOptions {
+    var options = CommonOptions()
+    var i = 0
+    func value(_ flag: String) -> String {
+        i += 1
+        guard i < args.count else { print("missing value for \(flag)"); usage() }
+        return args[i]
+    }
+    while i < args.count {
+        let a = args[i]
+        switch a {
+        case "--longest-mm": options.longestMM = Double(value(a))
+        case "--raw-units-per-mm": options.rawUnitsPerMM = Double(value(a)) ?? 1000.0
+        case "--detail":
+            let raw = value(a)
+            guard let d = Photogrammetry.Detail(rawValue: raw) else {
+                print("unknown --detail \(raw); use preview|reduced|medium|full|raw"); usage()
+            }
+            options.detail = d
+        case "--close-bottom": options.closeBottom = true
+        case "--close-holes": options.closeHoles = true
+        case "--open": options.open = true
+        case "-o", "--output": options.outputDir = value(a)
+        case "-h", "--help": usage()
+        default:
+            if a.hasPrefix("-") { print("unknown option \(a)"); usage() }
+            options.positional.append(a)
+        }
+        i += 1
+    }
+    return options
+}
+
+/// Runs the shared check on a loaded mesh and writes STL + 3MF + report.json
+/// + report.txt into `outputDir`. Returns the process exit code
+/// (0 PASS, 1 FAIL, 2 error), same meaning as scan_to_print.py.
+func checkAndWrite(mesh: Mesh, longestMM: Double, options: CommonOptions, outputDir: String) -> Int32 {
+    var checkOptions = MeshChecker.Options()
+    checkOptions.rawUnitsPerMM = options.rawUnitsPerMM
+    checkOptions.closeBottom = options.closeBottom
+    checkOptions.closeHoles = options.closeHoles
+
+    var report = MeshChecker.check(mesh, longestMM: longestMM, options: checkOptions)
+
+    let fm = FileManager.default
+    try? fm.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
+    let stlPath = outputDir + "/model.stl"
+    let threeMFPath = outputDir + "/model.3mf"
+
+    // FAIL or ERROR never leaves stale outputs behind.
+    try? fm.removeItem(atPath: stlPath)
+    try? fm.removeItem(atPath: threeMFPath)
+
+    if report.status == .pass {
+        // Re-run the pipeline steps to get the final mesh for writing.
+        // (MeshChecker returns a report, not the mesh; rebuild it the same way.)
+        var final = mesh
+        (final, _) = MeshCleanup.mergeDuplicateVertices(final, distance: checkOptions.mergeDistance)
+        (final, _) = MeshCleanup.removeLooseVertices(final)
+        let applied = MeshCleanup.applyPartRule(final, rule: checkOptions.partRule)
+        final = applied.0
+        if let rawLongest = final.longestBoundingBoxDimension(), rawLongest > 0 {
+            final.scale(by: longestMM / rawLongest)
+        }
+        final = MeshTopology.makeWindingConsistent(final)
+        if checkOptions.closeBottom {
+            let (closed, _) = CloseBottomHoles.closeBottom(final)
+            final = closed
+        }
+        if checkOptions.closeHoles {
+            let (closed, _) = CloseBottomHoles.closeHoles(final)
+            final = closed
+        }
+        if !report.closedPlaces.isEmpty {
+            final = MeshTopology.makeWindingConsistent(final)
+        }
+        if final.signedVolume() < 0 { final.flipAllFaces() }
+
+        do {
+            try STLIO.write(final, to: stlPath)
+            try ThreeMFIO.write(final, to: threeMFPath)
+            report.outputSTLPath = stlPath
+            report.outputOBJPath = nil
+        } catch {
+            print("writing outputs failed: \(error)")
+            report.status = .error
+            report.reasons.append("writing outputs failed: \(error)")
+        }
+    }
+
+    do {
+        try report.writeJSON(to: outputDir + "/report.json")
+        try report.formatted().write(toFile: outputDir + "/report.txt", atomically: true, encoding: .utf8)
+    } catch {
+        print("writing the report failed: \(error)")
+    }
+
+    print(report.formatted())
+
+    if report.status == .pass, options.open {
+        let connector = BambuStudioConnector()
+        let url = URL(fileURLWithPath: threeMFPath)
+        Task {
+            let printers = await connector.find()
+            guard let printer = printers.first else {
+                print("--open: Bambu Studio is not installed; skipped")
+                exit(0)
+            }
+            do {
+                _ = try await connector.send(url, to: printer)
+                print("--open: opened \(threeMFPath) in Bambu Studio.")
+                print("--open: nothing was sent to any printer. Look at the plate and press Print there yourself.")
+            } catch {
+                print("--open failed: \(error)")
+            }
+            exit(0)
+        }
+        RunLoop.main.run() // wait for the async open
+    }
+
+    switch report.status {
+    case .pass: return 0
+    case .fail: return 1
+    case .error: return 2
+    }
+}
+
+// ---------------------------------------------------------------------------
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+guard let command = arguments.first else { usage() }
+
+switch command {
+case "check-photogrammetry":
+    print("PhotogrammetrySession supported on this Mac: \(Photogrammetry.isSupported ? "YES" : "NO")")
+    if Photogrammetry.isSupported {
+        print("(Runs with Command Line Tools alone - no Xcode needed for the Mac half.)")
+        exit(0)
+    } else {
+        print("Object Capture needs an Apple-silicon Mac (or supported AMD GPU), macOS 12+.")
+        exit(1)
+    }
+
+case "build":
+    let options = parseOptions(Array(arguments.dropFirst()))
+    guard let project = options.positional.first else { print("missing <project-folder>"); usage() }
+    guard let longestMM = options.longestMM else { print("--longest-mm is required"); usage() }
+
+    let imagesDir = FileManager.default.fileExists(atPath: project + "/images")
+        ? project + "/images" : project
+    let imageCount = Photogrammetry.imageCount(in: imagesDir)
+    guard imageCount > 0 else {
+        print("no images found in \(imagesDir) (expected <project>/images/*.png|jpg|heic)")
+        exit(2)
+    }
+    let outputDir = options.outputDir ?? (project + "/output")
+    try? FileManager.default.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
+    let rebuiltUSDZ = outputDir + "/rebuilt.usdz"
+    let rebuiltOBJ = outputDir + "/rebuilt.obj"
+    try? FileManager.default.removeItem(atPath: rebuiltUSDZ)
+    try? FileManager.default.removeItem(atPath: rebuiltOBJ)
+
+    print("rebuilding \(imageCount) images at detail '\(options.detail.rawValue)' (PhotogrammetrySession)...")
+    do {
+        if #available(macOS 12.0, *) {
+            var lastShown = -1
+            // USDZ out of the session, then OBJ via ModelIO: this macOS's
+            // PhotogrammetrySession refuses a .obj modelFile (invalidOutput).
+            try Photogrammetry.reconstruct(imagesDirectory: imagesDir,
+                                           outputURL: URL(fileURLWithPath: rebuiltUSDZ),
+                                           detail: options.detail) { fraction in
+                let percent = Int(fraction * 100)
+                if percent / 10 != lastShown / 10 {
+                    lastShown = percent
+                    print("  \(percent)%")
+                }
+            }
+            try Photogrammetry.convertUSDZToOBJ(usdz: URL(fileURLWithPath: rebuiltUSDZ),
+                                                obj: URL(fileURLWithPath: rebuiltOBJ))
+        } else {
+            print("macOS 12+ required"); exit(2)
+        }
+    } catch {
+        print("rebuild failed: \(error)")
+        exit(2)
+    }
+
+    do {
+        let mesh = try OBJIO.load(path: rebuiltOBJ)
+        exit(checkAndWrite(mesh: mesh, longestMM: longestMM, options: options, outputDir: outputDir))
+    } catch {
+        print("could not load the rebuilt mesh: \(error)")
+        exit(2)
+    }
+
+case "check":
+    let options = parseOptions(Array(arguments.dropFirst()))
+    guard let meshPath = options.positional.first else { print("missing <mesh file>"); usage() }
+    guard let longestMM = options.longestMM else { print("--longest-mm is required"); usage() }
+    let outputDir = options.outputDir
+        ?? (meshPath as NSString).deletingLastPathComponent + "/output"
+    do {
+        let mesh: Mesh
+        switch (meshPath as NSString).pathExtension.lowercased() {
+        case "obj": mesh = try OBJIO.load(path: meshPath)
+        case "stl": mesh = try STLIO.load(path: meshPath)
+        default: print("unsupported input (use .obj or .stl): \(meshPath)"); exit(2)
+        }
+        exit(checkAndWrite(mesh: mesh, longestMM: longestMM, options: options, outputDir: outputDir))
+    } catch {
+        print("\(error)")
+        exit(2)
+    }
+
+case "pair":
+    // Opens a pairing window: shows a 6-digit code, waits for ONE phone to
+    // pair, then closes the window and exits. No open port without pairing:
+    // only `pair` and `serve` ever listen, and `serve` needs a paired device.
+    let code = String(format: "%06d", Int.random(in: 0...999999))
+    let uploads = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("scan2print-projects")
+    do {
+        let server = try TransferServer(uploadsDirectory: uploads,
+                                        requirePairedToStart: false, pairingCode: code)
+        let done = DispatchSemaphore(value: 0)
+        server.onEvent = { event in
+            print(event)
+            if event.contains("paired a new device") { done.signal() }
+        }
+        server.start()
+        Thread.sleep(forTimeInterval: 0.3) // give the listener a beat to bind
+        print("""
+        Pairing window open (one device, then it closes).
+        On the iPhone: Settings -> Mac helper -> Pair, then type this code:
+
+            \(code)
+
+        Listening on port \(server.actualPort) (Bonjour: _scan2print._tcp).
+        Press Ctrl-C to cancel.
+        """)
+        if done.wait(timeout: .now() + 300) == .timedOut {
+            print("nobody paired within 5 minutes; window closed.")
+            server.stop()
+            exit(1)
+        }
+        server.stop()
+        print("paired. You can now run `scan2print serve`.")
+        exit(0)
+    } catch {
+        print("\(error.localizedDescription)")
+        exit(2)
+    }
+
+case "serve":
+    // Receives projects from paired phones and (with --build) rebuilds them
+    // on arrival. Refuses to start when nothing has ever paired.
+    let options = parseOptions(Array(arguments.dropFirst()))
+    let uploads = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("scan2print-projects")
+    do {
+        let server = try TransferServer(uploadsDirectory: uploads)
+        server.onEvent = { print($0) }
+        server.buildHandler = { projectDir, longestMM, detail in
+            var buildOptions = options
+            buildOptions.longestMM = longestMM
+            buildOptions.detail = Photogrammetry.Detail(rawValue: detail) ?? .full
+            // Unzip if the phone sent a zip; otherwise expect images already.
+            let zips = (try? FileManager.default.contentsOfDirectory(atPath: projectDir.path))?
+                .filter { $0.hasSuffix(".zip") } ?? []
+            for zip in zips {
+                let unzip = Process()
+                unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+                unzip.arguments = ["-o", "-q", projectDir.appendingPathComponent(zip).path,
+                                   "-d", projectDir.path]
+                try? unzip.run(); unzip.waitUntilExit()
+            }
+            let outputDir = projectDir.appendingPathComponent("output").path
+            // Reuse the same code path as `scan2print build`, minus --open
+            // unless this serve run was started with it.
+            let imagesDir = FileManager.default.fileExists(atPath: projectDir.path + "/images")
+                ? projectDir.path + "/images" : projectDir.path
+            guard Photogrammetry.imageCount(in: imagesDir) > 0 else {
+                return (false, "no images in \(imagesDir)", nil)
+            }
+            do {
+                if #available(macOS 12.0, *) {
+                    let usdz = outputDir + "/rebuilt.usdz"
+                    let obj = outputDir + "/rebuilt.obj"
+                    try? FileManager.default.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
+                    try Photogrammetry.reconstruct(imagesDirectory: imagesDir,
+                                                   outputURL: URL(fileURLWithPath: usdz),
+                                                   detail: buildOptions.detail) { _ in }
+                    try Photogrammetry.convertUSDZToOBJ(usdz: URL(fileURLWithPath: usdz),
+                                                        obj: URL(fileURLWithPath: obj))
+                    let mesh = try OBJIO.load(path: obj)
+                    let code = checkAndWrite(mesh: mesh, longestMM: longestMM,
+                                             options: buildOptions, outputDir: outputDir)
+                    let reportJSON = try? String(contentsOfFile: outputDir + "/report.json", encoding: .utf8)
+                    return (code == 0, code == 0 ? "PASS" : "FAIL/ERROR (exit \(code))", reportJSON)
+                }
+                return (false, "macOS 12+ required", nil)
+            } catch {
+                return (false, "\(error)", nil)
+            }
+        }
+        server.start()
+        Thread.sleep(forTimeInterval: 0.3)
+        print("serving paired devices on port \(server.actualPort) (Bonjour: _scan2print._tcp).")
+        print("projects arrive in \(uploads.path). Ctrl-C to stop.")
+        RunLoop.main.run()
+    } catch {
+        print("\(error.localizedDescription)")
+        exit(2)
+    }
+
+default:
+    print("unknown command: \(command)")
+    usage()
+}

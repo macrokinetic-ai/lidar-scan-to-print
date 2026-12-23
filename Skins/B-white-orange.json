@@ -1,0 +1,14 @@
+{
+  "name": "B - White and Orange",
+  "colors": {
+    "background": "#FFFFFF",
+    "surface": "#F6F6F4",
+    "text": "#27221C",
+    "accent": "#A85000",
+    "accentText": "#FFFFFF"
+  },
+  "fontName": "system",
+  "cornerRadius": 12,
+  "light": { "directionDegrees": 300, "warmth": 0.5 },
+  "objectMaterial": "matte"
+}

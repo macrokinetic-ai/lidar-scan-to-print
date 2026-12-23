@@ -1,0 +1,14 @@
+{
+  "name": "A - Cream and Green",
+  "colors": {
+    "background": "#F7F3E8",
+    "surface": "#FFFFFF",
+    "text": "#26382B",
+    "accent": "#2E6B46",
+    "accentText": "#FFFFFF"
+  },
+  "fontName": "system",
+  "cornerRadius": 16,
+  "light": { "directionDegrees": 315, "warmth": 0.65 },
+  "objectMaterial": "satin"
+}

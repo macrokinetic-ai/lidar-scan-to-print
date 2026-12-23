@@ -23,16 +23,20 @@ let package = Package(
         // target below and by `selftest`, which needs no XCTest/Xcode.
         .target(name: "ScanToPrintCoreTestSupport", dependencies: ["ScanToPrintCore"]),
         .target(name: "ScanToPrintConnectors", dependencies: ["ScanToPrintCore"]),
+        // Route 1's first hop: pairing + project upload over the home
+        // network (phone -> Mac). Shared so the Mac can loopback-test the
+        // same client code the app uses.
+        .target(name: "ScanToPrintTransfer"),
         .executableTarget(
             name: "scan2print",
-            dependencies: ["ScanToPrintCore", "ScanToPrintConnectors"]
+            dependencies: ["ScanToPrintCore", "ScanToPrintConnectors", "ScanToPrintTransfer"]
         ),
         // `swift run selftest` - runs the same checks as the XCTest target,
         // but with no dependency on XCTest.framework, so it works under
         // Command Line Tools alone (no Xcode). See job report, Part B.1.
         .executableTarget(
             name: "selftest",
-            dependencies: ["ScanToPrintCore", "ScanToPrintCoreTestSupport"]
+            dependencies: ["ScanToPrintCore", "ScanToPrintCoreTestSupport", "ScanToPrintConnectors", "ScanToPrintTransfer"]
         ),
         // NOTE: Swift tests live under SwiftTests/, not Tests/ or tests/ -
         // this repo's volume is case-insensitive (ExFAT) and already has a

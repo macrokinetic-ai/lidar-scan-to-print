@@ -1,0 +1,14 @@
+{
+  "name": "C - Charcoal and Brass",
+  "colors": {
+    "background": "#23211E",
+    "surface": "#2E2B27",
+    "text": "#F0E9DC",
+    "accent": "#C9A24B",
+    "accentText": "#231F14"
+  },
+  "fontName": "Georgia",
+  "cornerRadius": 10,
+  "light": { "directionDegrees": 330, "warmth": 0.8 },
+  "objectMaterial": "gloss"
+}
