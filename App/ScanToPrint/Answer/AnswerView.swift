@@ -72,6 +72,7 @@ struct AnswerView: View {
             }
             if project.captureStats?.bottomSkippedOnPurpose == true {
                 Text("The bottom was not scanned")
+                    .multilineTextAlignment(.center)
                     .font(model.skin.font(.headline))
                     .foregroundStyle(model.skin.textColor)
             }
