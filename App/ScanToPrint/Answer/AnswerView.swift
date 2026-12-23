@@ -48,6 +48,8 @@ struct AnswerView: View {
                 quickModelSection
             }
             .padding()
+            .frame(maxWidth: 700)          // iPad: centred column, not a
+            .frame(maxWidth: .infinity)    // screen-wide stretch
         }
         .background(model.skin.backgroundColor)
         .navigationTitle(project.name)
@@ -56,16 +58,21 @@ struct AnswerView: View {
     @ViewBuilder
     private func verdict(_ answer: EnoughToPrint.Answer) -> some View {
         VStack(spacing: 8) {
-            Image(systemName: answer.enough ? "checkmark.seal.fill" : "xmark.seal.fill")
-                .font(.system(size: 64))
-                .foregroundStyle(answer.enough ? model.skin.accentColor : LoadedSkin.openEdgeRed)
-            Text(answer.enough ? "Enough to print" : "Not yet")
-                .font(model.skin.font(.largeTitle))
-                .foregroundStyle(model.skin.textColor)
+            // Icon and words on ONE centred line, as the design sheets
+            // (design/ui-A,B,C.png) show the verdict.
+            HStack(spacing: 14) {
+                Image(systemName: answer.enough ? "checkmark.seal.fill" : "xmark.seal.fill")
+                    .font(.system(size: 44))
+                    .foregroundStyle(answer.enough ? model.skin.accentColor : LoadedSkin.openEdgeRed)
+                Text(answer.enough ? "Enough to print" : "Not yet")
+                    .font(model.skin.font(.largeTitle))
+                    .foregroundStyle(model.skin.textColor)
+            }
             if meshReport == nil {
                 Text("(from the capture alone - the quick model refines this)")
                     .font(model.skin.font(.caption))
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
         }
         .frame(maxWidth: .infinity)
@@ -124,17 +131,33 @@ struct AnswerView: View {
         }
     }
 
+    /// ONE main button per screen (the design's rule): when the scan still
+    /// misses a side, "Continue the scan" is the main button and the quick
+    /// model is a quiet text action; otherwise the quick model is the main
+    /// button.
+    private var rescanIsTheMainAction: Bool {
+        if let answer, !answer.enough, !answer.missingSides.isEmpty { return true }
+        return false
+    }
+
     @ViewBuilder
     private var quickModelSection: some View {
         VStack(spacing: 12) {
             if building {
                 ProgressView("Building the quick model on this device...")
             } else if meshReport == nil {
-                BigButton("Build the quick model (checks the mesh)") { buildQuickModel() }
+                if rescanIsTheMainAction {
+                    Button("Build the quick model anyway") { buildQuickModel() }
+                        .font(model.skin.font(.caption))
+                        .foregroundStyle(model.skin.accentColor)
+                } else {
+                    BigButton("Build the quick model (checks the mesh)") { buildQuickModel() }
+                }
                 if !QuickModelBuilder.isSupported {
                     Text(QuickModelBuilder.QuickModelError.notSupported.description)
                         .font(model.skin.font(.caption))
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
             }
             if let buildError {
