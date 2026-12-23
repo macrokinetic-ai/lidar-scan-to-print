@@ -9,7 +9,7 @@ import ScanToPrintCore
 /// (BRIEF.md Part 1: "All pictures and depth data are kept in the project"):
 ///
 ///   Images/            every photo (+ depth/gravity files Object Capture saves)
-///   Snapshots/         ObjectCaptureSession's own session files
+///   Sessions/          one new folder per capture session (CaptureFolders)
 ///   quick.usdz         the quick on-phone model (.reduced), when built
 ///   state.json         everything below
 @Observable
@@ -86,17 +86,12 @@ final class ScanProject: Identifiable, Codable {
             .appendingPathComponent("Projects")
     }
     var folderURL: URL { Self.projectsRoot.appendingPathComponent(id.uuidString) }
-    var imagesURL: URL { folderURL.appendingPathComponent("Images") }
-    var snapshotsURL: URL { folderURL.appendingPathComponent("Snapshots") }
+    var captureFolders: CaptureFolders { CaptureFolders(projectURL: folderURL) }
+    var imagesURL: URL { captureFolders.imagesURL }
     var quickModelURL: URL { folderURL.appendingPathComponent("quick.usdz") }
     private var stateURL: URL { folderURL.appendingPathComponent("state.json") }
 
-    var imageCount: Int {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: imagesURL.path)) ?? []
-        return names.filter { name in
-            ["jpg", "jpeg", "png", "heic"].contains((name as NSString).pathExtension.lowercased())
-        }.count
-    }
+    var imageCount: Int { captureFolders.pictureCount }
 
     func save() {
         try? FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
@@ -111,6 +106,9 @@ final class ScanProject: Identifiable, Codable {
         return folders.compactMap { folder in
             guard let data = try? Data(contentsOf: folder.appendingPathComponent("state.json")),
                   let project = try? JSONDecoder().decode(ScanProject.self, from: data) else { return nil }
+            // Pictures of a scan that was cut off (app closed, phone off).
+            // Runs once at launch, before any capture session exists.
+            _ = try? project.captureFolders.importLeftovers()
             return project
         }.sorted { $0.createdAt > $1.createdAt }
     }

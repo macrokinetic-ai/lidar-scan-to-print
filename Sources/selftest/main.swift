@@ -421,6 +421,18 @@ await runAsyncCase("Bambu route 2 (not tested against the real app): URL form an
             "url(for:) refuses an unsliced 3mf")
 }
 
+// Capture folders and pass order (what the camera view relies on) ----------
+
+runCase("capture: every session has its own folders, no picture is lost") { t in
+    do {
+        for result in try CaptureScenarios.folders() { t.check(result.passed, result.name) }
+    } catch { t.check(false, "threw \(error)") }
+}
+
+runCase("capture: pass order for new and continued scans") { t in
+    for result in CaptureScenarios.passes() { t.check(result.passed, result.name) }
+}
+
 // Transfer: pairing + upload, loopback on this Mac (Part D route 1 hop) ----
 
 await runAsyncCase("transfer: pair with the right code, upload, wrong code refused") { t in

@@ -57,10 +57,14 @@ done by him in Xcode:
    Signing & Capabilities > tick "Automatically manage signing" >
    Team: pick the personal team.
 4. Plug in the iPhone 13 Pro, unlock it, tap "Trust This Computer".
-5. Top bar: choose the iPhone as the run destination, press the Play button.
-6. First run only, on the phone: Settings > General > VPN & Device
+5. On the iPhone, turn on Developer Mode: Settings > Privacy & Security >
+   Developer Mode > on > Restart. After the restart, unlock it, tap Enable
+   and enter the passcode. (The row only appears after the phone has been
+   paired with the Mac, step 4.)
+6. Top bar: choose the iPhone as the run destination, press the Play button.
+7. First run only, on the phone: Settings > General > VPN & Device
    Management > tap the developer certificate > Trust.
-7. On a free (non-paid) Apple account the app signs for 7 days at a time;
+8. On a free (non-paid) Apple account the app signs for 7 days at a time;
    rebuild from Xcode when it expires.
 
 ## Files
@@ -69,7 +73,7 @@ done by him in Xcode:
 |---|---|
 | `ScanToPrint/ScanToPrintApp.swift` | entry point |
 | `ScanToPrint/AppModel.swift` | app state; skin loading with the 4.5:1 contrast gate and fallback to A |
-| `ScanToPrint/Models/ScanProject.swift` | one scan = one folder; images + state.json kept forever |
+| `ScanToPrint/Models/ScanProject.swift` | one scan = one folder; images + state.json kept forever; every capture session writes to its own new folder first |
 | `ScanToPrint/Scanning/` | ObjectCaptureSession 3-pass flow, one big instruction at a time; Simulator fallback; capture stats (blur/light measured on the saved images) |
 | `ScanToPrint/Answer/` | quick on-phone model (.reduced) + the shared mesh checks; the answer screen |
 | `ScanToPrint/Projects/` | project list, size entry |

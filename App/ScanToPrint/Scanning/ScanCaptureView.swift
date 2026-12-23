@@ -45,9 +45,13 @@ private struct RealCaptureView: View {
     let project: ScanProject
 
     @State private var session: ObjectCaptureSession?
-    @State private var passNumber = 1
+    /// This session's own folders; nil once its pictures are in the project.
+    @State private var sessionFolders: CaptureFolders.Session?
+    @State private var pass = ScanPass.around
+    /// Set from the end of a ring until the person chooses what comes next.
+    @State private var nextPass: ScanPass?
+    @State private var showNextStep = false
     @State private var failedReason: String?
-    @State private var showFlipPrompt = false
 
     var body: some View {
         ZStack {
@@ -63,24 +67,27 @@ private struct RealCaptureView: View {
             }
         }
         .task { startSession() }
-        .onDisappear { session?.cancel() }
+        .onDisappear { leave() }
     }
 
     private func startSession() {
-        let newSession = ObjectCaptureSession()
-        var configuration = ObjectCaptureSession.Configuration()
-        configuration.checkpointDirectory = project.snapshotsURL
-        configuration.isOverCaptureEnabled = true
+        guard session == nil, failedReason == nil else { return }
         do {
-            try FileManager.default.createDirectory(at: project.snapshotsURL,
-                                                    withIntermediateDirectories: true)
-            newSession.start(imagesDirectory: project.imagesURL, configuration: configuration)
+            // Apple refuses a folder that already holds anything, for the
+            // pictures and for the checkpoint: new ones for every session.
+            let folders = try project.captureFolders.makeSession()
+            var configuration = ObjectCaptureSession.Configuration()
+            configuration.checkpointDirectory = folders.checkpointURL
+            configuration.isOverCaptureEnabled = true
+            pass = .first(passesCompleted: project.passesCompleted,
+                          bottomSkippedOnPurpose: project.bottomSkippedOnPurpose)
+            nextPass = nil
+            let newSession = ObjectCaptureSession()
+            newSession.start(imagesDirectory: folders.imagesURL, configuration: configuration)
+            sessionFolders = folders
             session = newSession
         } catch {
-            // The iPhone 17 Pro / iOS 26 fault lands here too: say it, don't crash.
-            failedReason = "Object Capture could not start: \(error.localizedDescription). " +
-                "On iPhone 17 Pro with iOS 26 this is a known Apple fault (their fix is pending); " +
-                "scanning works on iPhone 13 Pro and iPad Pro."
+            failedReason = "Could not make a folder for the pictures: \(error.localizedDescription)"
         }
     }
 
@@ -89,7 +96,8 @@ private struct RealCaptureView: View {
         VStack {
             Text(GuidanceText.instruction(state: session.state,
                                           feedback: session.feedback,
-                                          passNumber: passNumber))
+                                          pass: pass,
+                                          choosingNextStep: nextPass != nil))
                 .font(model.skin.font(.title))
                 .multilineTextAlignment(.center)
                 .padding()
@@ -104,62 +112,179 @@ private struct RealCaptureView: View {
         }
         .onChange(of: session.state) { _, state in
             switch state {
-            case .failed(let error):
-                failedReason = "Object Capture failed: \(error.localizedDescription). " +
-                    "Nothing already captured is lost; you can rescan or send this project to the Mac."
-            case .completed:
-                finishCapture()
-            default:
-                break
+            case .failed(let error): captureFailed(error)
+            case .completed: finishCapture()
+            default: break
             }
         }
-        .confirmationDialog(passNumber == 3
-                            ? "Pass 2 done. The under side needs a FULL ring - job 2 measured a 2 mm bulge from only 6 pictures below."
-                            : "Pass \(passNumber - 1) done", isPresented: $showFlipPrompt, titleVisibility: .visible) {
-            if passNumber == 3 {
-                Button("Turn it over, then go ALL THE WAY around again") { session.beginNewScanPassAfterFlip() }
+        .onChange(of: showNextStep) { _, shown in
+            // Closed without a choice (Cancel, a tap outside): go on
+            // capturing. The short wait lets a chosen button act first, so
+            // a turned-over object is never captured as the old pass.
+            guard !shown else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                if !showNextStep, nextPass != nil, session.isPaused { session.resume() }
+            }
+        }
+        .confirmationDialog(nextStepTitle, isPresented: $showNextStep, titleVisibility: .visible) {
+            if nextPass == .flipped {
+                Button("It is turned over - go ALL THE WAY around again") { begin(.flipped, session) }
                 Button("Cannot turn it over - leave the bottom open") {
                     project.bottomSkippedOnPurpose = true
                     project.save()
-                    session.finish()
+                    finishAndKeep(session)
                 }
             } else {
-                Button("Next pass (higher angle)") { session.beginNewScanPass() }
+                Button("Next pass (higher angle)") { begin(.higher, session) }
             }
-            Button("Finish now", role: .destructive) { session.finish() }
+            Button("Finish now, keep the pictures") { finishAndKeep(session) }
         }
+    }
+
+    private var nextStepTitle: String {
+        let done = pass == .extra ? "Ring done." : "Pass \(pass.rawValue) done."
+        guard nextPass == .flipped else { return done }
+        return done + " Turn the object over now, then tap. The under side needs a FULL ring - " +
+            "job 2 measured a 2 mm bulge from only 6 pictures below."
     }
 
     @ViewBuilder
     private func controls(for session: ObjectCaptureSession) -> some View {
-        switch session.state {
-        case .ready:
-            BigButton("Point at the object, then tap") { _ = session.startDetecting() }
-        case .detecting:
-            BigButton("Start the scan") { session.startCapturing() }
-        default:
-            EmptyView()
+        VStack(spacing: 12) {
+            switch session.state {
+            case .ready:
+                BigButton("Point at the object, then tap") { _ = session.startDetecting() }
+                // After a flip the session is back here with pictures in it.
+                if session.numberOfShotsTaken > 0 { finishButton(session) }
+            case .detecting:
+                BigButton("Start the scan") { session.startCapturing() }
+                if session.numberOfShotsTaken > 0 { finishButton(session) }
+            case .capturing:
+                if nextPass != nil {
+                    BigButton("Choose the next step") { askNextStep(session) }
+                }
+                finishButton(session)
+            default:
+                EmptyView()
+            }
         }
     }
 
+    /// The quiet second action; the big button stays the only main one.
+    private func finishButton(_ session: ObjectCaptureSession) -> some View {
+        Button { finishAndKeep(session) } label: {
+            Text("Finish now, keep the pictures")
+                .font(model.skin.font(.caption))
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: model.skin.cornerRadius))
+        }
+        .buttonStyle(.plain)
+    }
+
     private func passFinished(_ session: ObjectCaptureSession) {
-        project.passesCompleted = passNumber
+        project.passesCompleted = pass.passesCompleted(before: project.passesCompleted)
+        if pass == .flipped { project.bottomSkippedOnPurpose = false }
         project.save()
-        if passNumber >= 3 {
+        nextPass = pass.next(passesCompleted: project.passesCompleted)
+        if nextPass == nil {
             session.finish()
         } else {
-            passNumber += 1
-            showFlipPrompt = true
+            askNextStep(session)
+        }
+    }
+
+    private func askNextStep(_ session: ObjectCaptureSession) {
+        session.pause()
+        showNextStep = true
+    }
+
+    private func begin(_ newPass: ScanPass, _ session: ObjectCaptureSession) {
+        pass = newPass
+        nextPass = nil
+        // Begin while still paused, as Apple describes for the flip.
+        if newPass == .flipped {
+            session.beginNewScanPassAfterFlip()
+        } else {
+            session.beginNewScanPass()
+        }
+        session.resume()
+    }
+
+    private func finishAndKeep(_ session: ObjectCaptureSession) {
+        nextPass = nil
+        if session.isPaused { session.resume() }
+        if session.state == .capturing {
+            session.finish()    // then .completed, then finishCapture()
+        } else {
+            dismiss()           // finish() is ignored here; leave() keeps them
         }
     }
 
     private func finishCapture() {
-        project.captureStats = CaptureStatsBuilder.stats(for: project)
-        project.coverage = CaptureStatsBuilder.manifestCoverage(for: project)
-        project.lastAnswer = EnoughToPrint.decide(capture: project.captureStats!,
-                                                  coverage: project.coverage, mesh: nil)
-        project.save()
-        dismiss()
+        guard let folders = sessionFolders else { return }
+        sessionFolders = nil
+        do {
+            try Self.keepPictures(of: folders, in: project)
+            dismiss()
+        } catch {
+            failedReason = "The scan is finished, but some pictures could not be moved into the project: " +
+                "\(error.localizedDescription). They are kept, and are tried again when the app next starts."
+        }
+    }
+
+    private func captureFailed(_ error: Error) {
+        guard let folders = sessionFolders else { return }
+        sessionFolders = nil
+        let before = project.imageCount
+        try? Self.keepPictures(of: folders, in: project)
+        let kept = project.imageCount - before
+        failedReason = "Object Capture failed: \(error.localizedDescription). " + (kept > 0
+            ? "The \(kept) pictures of this scan are kept; go back and continue the scan."
+            : "Earlier pictures are kept. On iPhone 17 Pro with iOS 26 this is a known Apple fault; " +
+              "scanning works on iPhone 13 Pro and iPad Pro.")
+    }
+
+    /// The screen closed. Stop the session if it still runs, wait until it
+    /// has let go of its files, then keep what it took.
+    private func leave() {
+        guard let session, let folders = sessionFolders else { return }
+        self.session = nil
+        sessionFolders = nil
+        let project = project
+        Task { @MainActor in
+            let updates = session.stateUpdates
+            // Already saving: let it finish instead of cancelling it.
+            if session.state != .finishing { session.cancel() }
+            if !Self.hasEnded(session.state) {
+                for await state in updates where Self.hasEnded(state) { break }
+            }
+            try? Self.keepPictures(of: folders, in: project)
+        }
+    }
+
+    private static func hasEnded(_ state: ObjectCaptureSession.CaptureState) -> Bool {
+        switch state {
+        case .completed, .failed: return true
+        default: return false
+        }
+    }
+
+    /// Bring the session's pictures into the project and measure again. The
+    /// new measurement is saved even if a file could not be moved.
+    @MainActor
+    private static func keepPictures(of folders: CaptureFolders.Session, in project: ScanProject) throws {
+        defer {
+            if project.imageCount > 0 {
+                let stats = CaptureStatsBuilder.stats(for: project)
+                project.captureStats = stats
+                project.coverage = CaptureStatsBuilder.manifestCoverage(for: project)
+                project.lastAnswer = EnoughToPrint.decide(capture: stats, coverage: project.coverage, mesh: nil)
+                project.save()
+            }
+        }
+        try project.captureFolders.importPictures(from: folders)
     }
 }
 #endif

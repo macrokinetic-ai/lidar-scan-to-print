@@ -53,6 +53,8 @@ struct AnswerView: View {
         }
         .background(model.skin.backgroundColor)
         .navigationTitle(project.name)
+        // A continued scan makes the old quick model's report out of date.
+        .onChange(of: project.captureStats?.usableImageCount) { meshReport = nil }
     }
 
     @ViewBuilder

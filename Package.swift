@@ -46,7 +46,8 @@ let package = Package(
         .testTarget(name: "ScanToPrintCoreTests",
                     dependencies: ["ScanToPrintCore", "ScanToPrintCoreTestSupport"],
                     path: "SwiftTests/ScanToPrintCoreTests"),
-        .testTarget(name: "ScanToPrintConnectorsTests", dependencies: ["ScanToPrintConnectors"],
+        .testTarget(name: "ScanToPrintConnectorsTests",
+                    dependencies: ["ScanToPrintConnectors", "ScanToPrintCoreTestSupport"],
                     path: "SwiftTests/ScanToPrintConnectorsTests"),
     ]
 )

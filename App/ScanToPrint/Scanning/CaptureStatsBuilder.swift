@@ -77,7 +77,7 @@ enum CaptureStatsBuilder {
     private static func list(_ directory: URL) -> [URL] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         return names.sorted()
-            .filter { ["jpg", "jpeg", "png", "heic"].contains(($0 as NSString).pathExtension.lowercased()) }
+            .filter(CaptureFolders.isPicture)
             .map { directory.appendingPathComponent($0) }
     }
 
