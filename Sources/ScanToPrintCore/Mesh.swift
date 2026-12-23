@@ -109,4 +109,17 @@ public struct Mesh: Sendable {
             triangles[i] = IndexTriangle(t.a, t.c, t.b)
         }
     }
+
+    /// Rotate a Y-up mesh (PhotogrammetrySession's world: gravity = -Y)
+    /// into this package's Z-up convention, so "the bottom" really is the
+    /// bottom in every side name, close-bottom cut and coverage check.
+    /// (x, y, z) -> (x, -z, y): +90 degrees about X, handedness kept.
+    public mutating func convertYUpToZUp() {
+        for i in vertices.indices {
+            let v = vertices[i]
+            vertices[i] = Vec3(v.x, -v.z, v.y)
+        }
+    }
+
+    public static func yUpToZUp(_ v: Vec3) -> Vec3 { Vec3(v.x, -v.z, v.y) }
 }

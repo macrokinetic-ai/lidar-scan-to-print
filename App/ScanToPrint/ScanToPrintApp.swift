@@ -13,12 +13,41 @@ import SwiftUI
 struct ScanToPrintApp: App {
     @State private var model = AppModel()
 
+    /// DEBUG screenshot tour (see TourView.swift): `-tour answer -skin C
+    /// -tourSet pony-good` opens that one screen with that skin and set.
+    private var tourScreen: String? {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "tour")
+        #else
+        return nil
+        #endif
+    }
+
+    init() {
+        #if DEBUG
+        if let skin = UserDefaults.standard.string(forKey: "skin") {
+            model.skinChoice = skin
+        }
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            ProjectListView()
-                .environment(model)
-                .tint(model.skin.accentColor)
-                .preferredColorScheme(model.skin.prefersDark ? .dark : .light)
+            Group {
+                #if DEBUG
+                if let tourScreen {
+                    TourView(screen: tourScreen,
+                             setName: UserDefaults.standard.string(forKey: "tourSet"))
+                } else {
+                    ProjectListView()
+                }
+                #else
+                ProjectListView()
+                #endif
+            }
+            .environment(model)
+            .tint(model.skin.accentColor)
+            .preferredColorScheme(model.skin.prefersDark ? .dark : .light)
         }
     }
 }

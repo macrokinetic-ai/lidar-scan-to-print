@@ -34,6 +34,9 @@ public struct ScanCheckReport: Codable, Sendable {
     public var volumeMM3: Double?
     public var outputSTLPath: String?
     public var outputOBJPath: String?
+    /// Camera-position coverage (job 2, point 4). nil when no camera
+    /// positions were available (plain `check` on a mesh file).
+    public var coverage: CoverageCheck.Report?
 
     public struct Counts: Codable, Sendable { public var vertices: Int; public var triangles: Int }
     public struct Dims: Codable, Sendable { public var x: Double; public var y: Double; public var z: Double }
@@ -68,6 +71,12 @@ public struct ScanCheckReport: Codable, Sendable {
             lines.append("open edges at   \(boundarySides.joined(separator: ", "))")
         }
         lines.append("non-manifold    \(nonManifoldEdges)   (must be 0)")
+        if let cov = coverage {
+            lines.append("cameras         \(cov.cameraCount) solved, \(cov.lowAngleCount) from below " +
+                         String(format: "(walk gap %.0f deg, low gap %.0f deg)", cov.walkGapDeg, cov.lowGapDeg))
+            for f in cov.failures { lines.append("coverage        FAIL: \(f)") }
+            if cov.passed { lines.append("coverage        every side and the under side were really seen") }
+        }
         if let v = volumeMM3 {
             lines.append(String(format: "volume          %.1f mm^3 (%.2f cm^3)", v, v / 1000.0))
         } else {

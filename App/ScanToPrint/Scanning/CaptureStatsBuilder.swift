@@ -32,18 +32,46 @@ enum CaptureStatsBuilder {
         let usableTotal = imageURLs.isEmpty ? 0
             : Int(Double(usable) / Double(max(1, sample.count)) * Double(imageURLs.count))
 
+        let coverage = manifestCoverage(for: project)
+
         return EnoughToPrint.CaptureStats(
             passesCompleted: project.passesCompleted,
             usableImageCount: usableTotal,
             blurredShare: Double(blurred) / Double(denominator),
             lowLightShare: Double(dark) / Double(denominator),
             bottomCaptured: project.passesCompleted >= 3 && !project.bottomSkippedOnPurpose,
-            bottomSkippedOnPurpose: project.bottomSkippedOnPurpose)
+            bottomSkippedOnPurpose: project.bottomSkippedOnPurpose,
+            // From the synthetic manifest when there is one. On a real
+            // scan the phone does not know each picture's angle; the Mac
+            // helper computes it from the solved poses, and the capture
+            // flow's own guard is the full-ring flip pass.
+            lowAngleImageCount: coverage?.lowAngleCount)
     }
 
-    // Bars picked on the synthetic sets (sharp vs blurred); revisit with
-    // real iPhone 13 Pro photos (BRIEF "Proof" step).
-    static let sharpnessFloor = 4.0
+    /// Coverage from a synthetic set's manifest.json (true camera angles,
+    /// copied into the project by SimulatorCaptureView). nil on real scans.
+    static func manifestCoverage(for project: ScanProject) -> CoverageCheck.Report? {
+        let manifestURL = project.imagesURL.appendingPathComponent("manifest.json")
+        guard let data = try? Data(contentsOf: manifestURL),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let shots = json["shots"] as? [[String: Any]], !shots.isEmpty else { return nil }
+        let samples = shots.compactMap { shot -> CoverageCheck.CameraSample? in
+            guard let elevation = shot["elevation_deg"] as? Double,
+                  let azimuth = shot["azimuth_deg"] as? Double else { return nil }
+            return CoverageCheck.CameraSample(azimuthDeg: azimuth, elevationDeg: elevation)
+        }
+        guard !samples.isEmpty else { return nil }
+        return CoverageCheck.evaluate(samples)
+    }
+
+    // Bars MEASURED on the synthetic sets (job 2): sharp frames score a
+    // 99th-percentile |Laplacian| of 29-40, the blurred set 3. The job-1
+    // floor (mean of 4.0) had never actually run and marked every sharp
+    // frame blurred - the first Simulator run caught it. The 99th
+    // percentile is used instead of the mean because flat background
+    // dilutes a mean; "is there ANY sharp detail" is the real question.
+    // Revisit with real iPhone 13 Pro photos (BRIEF "Proof" step).
+    static let sharpnessFloor = 8.0
     static let lumaFloor = 0.18
 
     private static func list(_ directory: URL) -> [URL] {
@@ -71,8 +99,8 @@ enum CaptureStatsBuilder {
         context.draw(thumbnail, in: CGRect(x: 0, y: 0, width: width, height: height))
 
         var lumaSum = 0.0
-        var laplacianSum = 0.0
-        var laplacianCount = 0
+        var laplacians: [Double] = []
+        laplacians.reserveCapacity(max(0, (width - 2) * (height - 2)))
         for y in 0..<height {
             for x in 0..<width {
                 let value = Double(pixels[y * width + x]) / 255.0
@@ -81,12 +109,18 @@ enum CaptureStatsBuilder {
                     let laplacian = 4.0 * Double(pixels[y * width + x])
                         - Double(pixels[y * width + x - 1]) - Double(pixels[y * width + x + 1])
                         - Double(pixels[(y - 1) * width + x]) - Double(pixels[(y + 1) * width + x])
-                    laplacianSum += abs(laplacian)
-                    laplacianCount += 1
+                    laplacians.append(abs(laplacian))
                 }
             }
         }
-        return (laplacianSum / Double(max(1, laplacianCount)),
-                lumaSum / Double(width * height))
+        // 99th percentile, not the mean: see sharpnessFloor above.
+        let sharpness: Double
+        if laplacians.isEmpty {
+            sharpness = 0
+        } else {
+            laplacians.sort()
+            sharpness = laplacians[min(laplacians.count - 1, Int(Double(laplacians.count) * 0.99))]
+        }
+        return (sharpness, lumaSum / Double(width * height))
     }
 }

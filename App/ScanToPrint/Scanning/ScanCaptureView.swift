@@ -113,9 +113,11 @@ private struct RealCaptureView: View {
                 break
             }
         }
-        .confirmationDialog("Pass \(passNumber) done", isPresented: $showFlipPrompt, titleVisibility: .visible) {
+        .confirmationDialog(passNumber == 3
+                            ? "Pass 2 done. The under side needs a FULL ring - job 2 measured a 2 mm bulge from only 6 pictures below."
+                            : "Pass \(passNumber - 1) done", isPresented: $showFlipPrompt, titleVisibility: .visible) {
             if passNumber == 3 {
-                Button("Turn the object over, then continue") { session.beginNewScanPassAfterFlip() }
+                Button("Turn it over, then go ALL THE WAY around again") { session.beginNewScanPassAfterFlip() }
                 Button("Cannot turn it over - leave the bottom open") {
                     project.bottomSkippedOnPurpose = true
                     project.save()
@@ -153,7 +155,9 @@ private struct RealCaptureView: View {
 
     private func finishCapture() {
         project.captureStats = CaptureStatsBuilder.stats(for: project)
-        project.lastAnswer = EnoughToPrint.decide(capture: project.captureStats!, mesh: nil)
+        project.coverage = CaptureStatsBuilder.manifestCoverage(for: project)
+        project.lastAnswer = EnoughToPrint.decide(capture: project.captureStats!,
+                                                  coverage: project.coverage, mesh: nil)
         project.save()
         dismiss()
     }

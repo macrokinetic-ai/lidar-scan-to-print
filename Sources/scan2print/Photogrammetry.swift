@@ -3,6 +3,7 @@
 import Foundation
 import RealityKit
 import ModelIO
+import ScanToPrintCore
 
 /// Wraps Apple's PhotogrammetrySession (RealityKit) - the "rebuild" half of
 /// the Mac helper. Job file Part B.1 asked whether this runs with Command
@@ -59,9 +60,17 @@ enum Photogrammetry {
     /// Rebuild `imagesDirectory` into a USDZ/OBJ at `outputURL`. Blocks until
     /// the session finishes (this is a command line tool; there is no run
     /// loop to keep alive), printing progress to stdout.
+    ///
+    /// Also requests the SOLVED camera poses (macOS 14+) and returns their
+    /// positions, still in the session's own Y-up world - the coverage
+    /// check needs to know where the cameras really were, because Apple's
+    /// engine closes unseen sides by itself (job 2, point 4). An empty
+    /// array means poses were not available; `scan2print build` then falls
+    /// back to a synthetic set's manifest.json.
     @available(macOS 12.0, *)
+    @discardableResult
     static func reconstruct(imagesDirectory: String, outputURL: URL, detail: Detail,
-                            progress: @escaping (Double) -> Void) throws {
+                            progress: @escaping (Double) -> Void) throws -> [Vec3] {
         guard PhotogrammetrySession.isSupported else { throw Failure.unsupported }
         let count = imageCount(in: imagesDirectory)
         guard count > 0 else { throw Failure.noImages(imagesDirectory) }
@@ -72,10 +81,15 @@ enum Photogrammetry {
 
         let session = try PhotogrammetrySession(input: URL(fileURLWithPath: imagesDirectory),
                                                 configuration: configuration)
-        let request = PhotogrammetrySession.Request.modelFile(url: outputURL, detail: detail.requestDetail)
+        var requests: [PhotogrammetrySession.Request] = [
+            .modelFile(url: outputURL, detail: detail.requestDetail),
+        ]
+        if #available(macOS 14.0, *) {
+            requests.append(.poses)
+        }
 
         let done = DispatchSemaphore(value: 0)
-        var failure: Error?
+        let box = ResultBox()
 
         Task.detached {
             do {
@@ -83,14 +97,23 @@ enum Photogrammetry {
                     switch output {
                     case .requestProgress(_, let fraction):
                         progress(fraction)
-                    case .requestComplete(_, _):
-                        break
-                    case .requestError(_, let error):
-                        failure = error
+                    case .requestComplete(_, let result):
+                        if #available(macOS 14.0, *), case .poses(let poses) = result {
+                            box.setPositions(poses.posesBySample.values.map {
+                                Vec3(Double($0.translation.x), Double($0.translation.y), Double($0.translation.z))
+                            })
+                        }
+                    case .requestError(let request, let error):
+                        // A failed poses request must not sink the build.
+                        if case .poses = request {
+                            FileHandle.standardError.write(Data("  poses request failed: \(error)\n".utf8))
+                        } else {
+                            box.setFailure(error)
+                        }
                     case .processingComplete:
                         done.signal()
                     case .processingCancelled:
-                        failure = Failure.sessionFailed("cancelled")
+                        box.setFailure(Failure.sessionFailed("cancelled"))
                         done.signal()
                     case .invalidSample(let id, let reason):
                         FileHandle.standardError.write(Data("  skipped sample \(id): \(reason)\n".utf8))
@@ -101,18 +124,30 @@ enum Photogrammetry {
                     }
                 }
             } catch {
-                failure = error
+                box.setFailure(error)
                 done.signal()
             }
         }
 
-        try session.process(requests: [request])
+        try session.process(requests: requests)
         done.wait()
 
-        if let failure { throw Failure.sessionFailed("\(failure)") }
+        if let failure = box.failure { throw Failure.sessionFailed("\(failure)") }
         guard FileManager.default.fileExists(atPath: outputURL.path) else {
             throw Failure.noOutput(outputURL.path)
         }
+        return box.positions
+    }
+
+    /// Thread-safe mailbox between the outputs task and the caller.
+    private final class ResultBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _failure: Error?
+        private var _positions: [Vec3] = []
+        func setFailure(_ error: Error) { lock.lock(); _failure = _failure ?? error; lock.unlock() }
+        func setPositions(_ p: [Vec3]) { lock.lock(); _positions = p; lock.unlock() }
+        var failure: Error? { lock.lock(); defer { lock.unlock() }; return _failure }
+        var positions: [Vec3] { lock.lock(); defer { lock.unlock() }; return _positions }
     }
 
     /// PhotogrammetrySession on this macOS only writes USDZ (requesting a

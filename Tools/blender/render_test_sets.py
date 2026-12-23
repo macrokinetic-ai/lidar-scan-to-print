@@ -61,7 +61,9 @@ def build_parser():
                     help="real height of the pony in mm (job file: 75 mm)")
     p.add_argument("--box-mm", default="60,40,20",
                     help="X,Y,Z size in mm for --subject box (job file: 60.00 x 40.00 x 20.00)")
-    p.add_argument("--set", choices=["good", "missing-side", "no-bottom", "blurred"], default="good")
+    p.add_argument("--set", choices=["good", "missing-side", "no-bottom", "blurred", "lowcam"], default="good")
+    p.add_argument("--dense", action="store_true",
+                    help="double every ring's shot count (job 2: 'more pictures')")
     p.add_argument("--out-dir", required=True, help="renders go to <out-dir>/<subject>-<set>/")
     p.add_argument("--res", type=int, default=1200, help="square-ish render width in px")
     p.add_argument("--samples", type=int, default=32)
@@ -256,12 +258,19 @@ def add_camera(name, target_mm, elevation_deg, azimuth_deg, distance_mm):
     return cam_obj
 
 
-def camera_plan(true_size, set_name):
+def camera_plan(true_size, set_name, dense=False):
     """Returns a list of (label, elevation_deg, azimuth_deg)."""
     cx = max(true_size["x"], true_size["y"], true_size["z"])
     distance = cx * 1.35 + 60  # mm: frame the object at roughly 55-65% of the image
     plan = []
-    rings = [("ringA", 15, 28), ("ringB", 40, 28), ("ringC", 65, 20)]
+    multiplier = 2 if dense else 1
+    rings = [("ringA", 15, 28 * multiplier), ("ringB", 40, 28 * multiplier),
+             ("ringC", 65, 20 * multiplier)]
+    if set_name in ("lowcam", "lowcam-only-rings"):
+        # Job 2, point 3: the original plan saw NOTHING between -75 and
+        # +15 degrees, so the lower edge was guessed (and bulged ~2 mm).
+        # Two full rings below the horizon close that gap.
+        rings += [("ringD", -20, 24 * multiplier), ("ringE", -45, 18 * multiplier)]
     for ring_name, elevation, count in rings:
         for i in range(count):
             az = 360.0 * i / count
@@ -275,7 +284,7 @@ def camera_plan(true_size, set_name):
         plan = [p for p in plan if not (p[0].startswith("ring") and 90.0 <= p[2] < 180.0)]
     elif set_name == "no-bottom":
         plan = [p for p in plan if p[0] != "bottom" and not p[0].startswith("bottom")]
-    # "blurred" and "good" keep the full plan; blur is applied via focus, not by dropping shots.
+    # "blurred", "good" and "lowcam" keep their full plan; blur is applied via focus, not by dropping shots.
     return plan, distance
 
 
@@ -285,7 +294,7 @@ def main():
 
     obj, true_size = load_subject(args)
     setup_lighting_and_render(args)
-    plan, distance = camera_plan(true_size, args.set)
+    plan, distance = camera_plan(true_size, args.set, dense=args.dense)
 
     out_dir = os.path.join(args.out_dir, f"{args.subject}-{args.set}")
     os.makedirs(out_dir, exist_ok=True)

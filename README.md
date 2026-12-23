@@ -282,12 +282,54 @@ PONY_STL=/path/to/pony-v1-AB.stl OUT_DIR=/tmp/test-sets \
 | Piece | Where | State |
 |---|---|---|
 | Shared mesh checks (same rules as scan_to_print.py, plus close-bottom/holes and naming the open side) | `Sources/ScanToPrintCore` | tested, `swift run selftest` |
-| "Enough to print / Not yet" checks | `Sources/ScanToPrintCore/EnoughToPrint.swift` | tested |
+| "Enough to print / Not yet" checks incl. camera coverage | `Sources/ScanToPrintCore` | tested |
 | Mac helper CLI | `Sources/scan2print` | works end to end on the synthetic sets |
 | Phone-to-Mac transfer + pairing | `Sources/ScanToPrintTransfer` | loopback-tested |
 | Printer connectors + test kit | `Sources/ScanToPrintConnectors` | see its README table |
-| iPhone/iPad app | `App/` | source only, **not compiled** (see App/README.md) |
+| iPhone/iPad app | `App/` | compiles for Simulator (iPhone + iPad) and device; run in the Simulator with the synthetic sets; never yet on a real iPhone (see App/README.md) |
 | Skins A/B/C | `Skins/` | JSON validated incl. 4.5:1 contrast |
+
+### Measured accuracy - MADE PICTURES, NOT A PHONE SCAN
+
+Every number below comes from Blender-rendered test sets with a known true
+size (`Tools/blender/render_test_sets.sh`). They prove the pipeline and
+show what camera coverage does; they say NOTHING about a real phone scan,
+whose numbers wait for the real-iPhone test (BRIEF "Proof").
+
+Sizes. The longest side is locked by the typed measurement; the other two
+axes carry the real error:
+
+| Set | True (mm) | Rebuilt (mm) | Error (mm) |
+|---|---|---|---|
+| Pony, 82 pics, NOTHING between -75° and +15° | 82.06 × 75.00 × 52.23 | 82.06 × 77.15 × 52.30 | set / **+2.15** / +0.07 |
+| Pony, same + low rings at -20° and -45° (124 pics) | " | 82.06 × 75.10 × 52.03 | set / **+0.10** / -0.20 |
+| Box, 82 pics, no low rings | 60.00 × 40.00 × 20.00 | 60.00 × 40.25 × 21.94 | set / +0.25 / **+1.94** |
+| Box, same + low rings (124 pics) | " | 60.00 × 40.10 × 20.20 | set / +0.10 / **+0.20** |
+
+The ~2 mm was ONE cause: the band the cameras never saw (below +15°)
+is invented by Apple's reconstruction and bulges downward. Two full rings
+from below fix it; picture count and resolution barely move it.
+
+Surface distance (rebuilt against the original, after alignment) and the
+"legs really seen apart" count (a horizontal slice at mid-leg height;
+the original pony cuts 4 separate legs there):
+
+| Camera plan | mean (mm) | 95% (mm) | largest (mm) | legs (of 4) |
+|---|---|---|---|---|
+| 82 @ 1200 px, full | 0.42 | 1.83 | 9.0 (bottom) | 1 |
+| 82 @ 2000 px, full | 0.26 | 1.03 | 5.5 (bottom) | 2 |
+| 124 @ 1200 px + low rings, full | 0.13 | 0.27 | 1.6 | **4** |
+| 124 @ 1200 px + low rings, raw | 0.11 | 0.25 | 2.0 | **4** |
+| 242 @ 1600 px + low rings, full | 0.10 | 0.23 | 1.1 | **4** |
+| 242 @ 1600 px + low rings, raw | 0.11 | 0.23 | 1.4 | **4** |
+
+What brings what back: the LOW RINGS bring back the legs, the under side
+and the last 2 mm of size truth. More and bigger pictures polish the
+tail of the error (max 1.6 -> 1.1 mm). `.raw` changed nothing measurable
+here. Nothing tried brought back the pony's engraved face (eyes, mouth,
+~0.3 mm deep): that relief sits at the same scale as the remaining error,
+and the painted speckle hides it. Overall size alone hides all of this -
+which is why the checks measure coverage and surface, not just the box.
 
 ## Licence
 

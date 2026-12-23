@@ -27,15 +27,22 @@ public enum EnoughToPrint {
         /// true when the person chose "cannot turn this object over";
         /// the bottom then stays open and that is said, not hidden.
         public var bottomSkippedOnPurpose: Bool
+        /// Pictures looking up at the object from below the horizon
+        /// (elevation <= -10 deg). nil = unknown (old projects). Job 2
+        /// found 6 such pictures leave a ~2 mm bulge on the unseen bottom
+        /// edge; the flip pass must be a full ring.
+        public var lowAngleImageCount: Int?
 
         public init(passesCompleted: Int, usableImageCount: Int, blurredShare: Double,
-                    lowLightShare: Double, bottomCaptured: Bool, bottomSkippedOnPurpose: Bool = false) {
+                    lowLightShare: Double, bottomCaptured: Bool, bottomSkippedOnPurpose: Bool = false,
+                    lowAngleImageCount: Int? = nil) {
             self.passesCompleted = passesCompleted
             self.usableImageCount = usableImageCount
             self.blurredShare = blurredShare
             self.lowLightShare = lowLightShare
             self.bottomCaptured = bottomCaptured
             self.bottomSkippedOnPurpose = bottomSkippedOnPurpose
+            self.lowAngleImageCount = lowAngleImageCount
         }
     }
 
@@ -63,6 +70,9 @@ public enum EnoughToPrint {
     public static let minimumUsableImages = 40
     public static let maximumBlurredShare = 0.30
     public static let maximumLowLightShare = 0.30
+    /// Same bar as CoverageCheck.minLowAngleCount - job 2 measured a
+    /// ~2 mm bulge on the bottom edge with only 6 pictures from below.
+    public static let minimumLowAngleImages = CoverageCheck.minLowAngleCount
 
     public static func captureChecks(_ stats: CaptureStats) -> [Check] {
         var checks: [Check] = []
@@ -103,15 +113,59 @@ public enum EnoughToPrint {
                 : stats.bottomSkippedOnPurpose
                     ? "bottom skipped on purpose - it will stay open unless you choose Close bottom"
                     : "the bottom was not captured - turn the object over for the third pass"))
+        // Low-angle pictures: only when the capture flow could count them
+        // (and not when the bottom was skipped on purpose - then there are
+        // none by choice, and the bottom check above already says so).
+        if let lowAngle = stats.lowAngleImageCount, !stats.bottomSkippedOnPurpose {
+            checks.append(Check(
+                name: "low-angle pictures",
+                passed: lowAngle >= minimumLowAngleImages,
+                measured: Double(lowAngle), threshold: Double(minimumLowAngleImages),
+                reason: lowAngle >= minimumLowAngleImages
+                    ? "\(lowAngle) pictures from below"
+                    : "only \(lowAngle) pictures from below (need \(minimumLowAngleImages)) - " +
+                      "after turning it over, go all the way around, not just a few shots"))
+        }
         return checks
     }
 
     /// Combine the capture layer with the mesh layer (pass `nil` before the
     /// quick model exists; the answer then rests on capture checks alone,
-    /// and the app says the model is still coming).
-    public static func decide(capture: CaptureStats, mesh: ScanCheckReport?) -> Answer {
+    /// and the app says the model is still coming). `coverage` is the
+    /// camera-position check - the only thing that catches a side Apple's
+    /// engine silently invented (job 2, point 4).
+    public static func decide(capture: CaptureStats, coverage: CoverageCheck.Report? = nil,
+                              mesh: ScanCheckReport?) -> Answer {
         var checks = captureChecks(capture)
         var missingSides: [String] = []
+
+        if let coverage {
+            let sidesOK = coverage.walkGapDeg <= CoverageCheck.maxWalkGapDeg
+            checks.append(Check(
+                name: "all sides seen",
+                passed: sidesOK,
+                measured: coverage.walkGapDeg, threshold: CoverageCheck.maxWalkGapDeg,
+                reason: sidesOK
+                    ? String(format: "biggest gap in the walk-around: %.0f degrees", coverage.walkGapDeg)
+                    : "one side was never photographed" +
+                      (coverage.walkGapSide.map { ": \($0)" } ?? "") +
+                      String(format: " (%.0f degree gap) - go around again there", coverage.walkGapDeg)))
+            if let side = coverage.walkGapSide, !sidesOK { missingSides.append(side) }
+            if !capture.bottomSkippedOnPurpose {
+                let underOK = coverage.lowAngleCount >= CoverageCheck.minLowAngleCount
+                    && coverage.lowGapDeg <= CoverageCheck.maxLowGapDeg
+                checks.append(Check(
+                    name: "under side seen all round",
+                    passed: underOK,
+                    measured: Double(coverage.lowAngleCount),
+                    threshold: Double(CoverageCheck.minLowAngleCount),
+                    reason: underOK
+                        ? "\(coverage.lowAngleCount) pictures from below, all the way around"
+                        : coverage.failures.last
+                            ?? "the under side was not seen properly - after the flip, go all the way around"))
+                if !underOK { missingSides.append("the bottom") }
+            }
+        }
 
         if let mesh {
             checks.append(Check(
@@ -142,7 +196,9 @@ public enum EnoughToPrint {
                         : String(format: "scan says %.1f mm but you entered %.1f mm - check the number, or rescan",
                                  measured, mesh.longestSideEnteredMM)))
             }
-            missingSides = mesh.boundarySides
+            for side in mesh.boundarySides where !missingSides.contains(side) {
+                missingSides.append(side)
+            }
         }
 
         return Answer(enough: checks.allSatisfy(\.passed), checks: checks, missingSides: missingSides)

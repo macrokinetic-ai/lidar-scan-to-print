@@ -1,10 +1,14 @@
 # ScanToPrint - the iPhone / iPad app
 
-Status (23 Dec 2026): **source written, NOT compiled, NOT run.** Nothing here
-has been seen working. The Mac this was written on has Xcode 27.3 installed
-but its licence was never accepted (that needs an admin password), so the
-Simulator and device builds below have never run. Every Swift file passes a
-syntax parse (`swiftc -parse`), which catches typos, not type errors.
+Status (23 Dec 2026, job 2): **compiles and runs in the Simulator.**
+- Builds clean (0 errors, 0 warnings of ours) for the iPhone Simulator,
+  the iPad Simulator, and a generic arm64 iPhone (unsigned device build).
+- Run in both Simulators with the synthetic sets; screenshots of every
+  screen in skins A/B/C are in the job-2 report. The first Simulator run
+  caught a real bug (the blur floor marked every sharp picture blurred);
+  fixed with measured numbers.
+- NEVER yet run on a real iPhone - that needs Benny's signing steps below.
+  "It works" still only means: in the Simulator, on made pictures.
 
 ## What it is
 

@@ -25,7 +25,7 @@ struct PrintView: View {
                           systemImage: "testtube.2").font(model.skin.font(.caption))
                 }
             }
-            Section("Route 1 - Open in Bambu Studio (on the Mac)") {
+            Section {
                 if !MacHelperClient.shared.isPaired {
                     Text("Not paired with the Mac helper yet.")
                     NavigationLink("Pair with the Mac") { MacPairingView() }
@@ -44,6 +44,8 @@ struct PrintView: View {
                     }
                     .disabled(sending)
                 }
+            } header: {
+                Text("Route 1 - Open in Bambu Studio (on the Mac)")
             } footer: {
                 Text("The Mac rebuilds at full detail, checks the mesh, scales it, writes " +
                      "3MF + STL and opens Bambu Studio. Nothing is sent to the printer: " +
@@ -63,9 +65,10 @@ struct PrintView: View {
     private func send() {
         sending = true
         errorText = nil
+        let projectToSend = project  // capture on the main actor, use off it
         Task.detached {
             do {
-                let report = try MacHelperClient.shared.sendProject(project, requestBuild: true)
+                let report = try MacHelperClient.shared.sendProject(projectToSend, requestBuild: true)
                 await MainActor.run {
                     resultText = report ?? "sent; the Mac did not run a build (serve without --build?)"
                     sending = false
@@ -131,10 +134,12 @@ struct MacPairingView: View {
     private func pair() {
         guard let mac = selected else { return }
         status = "pairing..."
+        let pairingClient = client   // capture on the main actor
+        let pairingCode = code
         Task.detached {
             do {
-                let (host, port) = try await client.resolve(mac)
-                try client.pair(host: host, port: port, code: code)
+                let (host, port) = try await pairingClient.resolve(mac)
+                try pairingClient.pair(host: host, port: port, code: pairingCode)
                 await MainActor.run { status = "Paired. The token is in the Keychain." }
             } catch {
                 await MainActor.run { status = "Pairing failed: \(error)" }

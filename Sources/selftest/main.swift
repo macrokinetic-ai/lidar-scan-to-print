@@ -183,6 +183,67 @@ runCase("enough-to-print: bottom skipped on purpose is allowed, but said") { t i
             "the reason says the bottom stays open")
 }
 
+// Coverage from camera positions (job 2, point 4) ---------------------------
+
+func planSamples(dropWedge: ClosedRange<Double>? = nil, dropLow: Bool = false,
+                 lowRings: Bool = true) -> [CoverageCheck.CameraSample] {
+    var samples: [CoverageCheck.CameraSample] = []
+    var rings: [(Double, Int)] = [(15, 28), (40, 28), (65, 20)]
+    if lowRings { rings += [(-20, 24), (-45, 18)] }
+    for (elevation, count) in rings {
+        for i in 0..<count {
+            let az = 360.0 * Double(i) / Double(count)
+            if let wedge = dropWedge, wedge.contains(az) { continue }
+            if dropLow && elevation < 0 { continue }
+            samples.append(.init(azimuthDeg: az, elevationDeg: elevation))
+        }
+    }
+    if !dropLow {
+        for i in 0..<6 { samples.append(.init(azimuthDeg: 60.0 * Double(i), elevationDeg: -75)) }
+    }
+    return samples
+}
+
+runCase("coverage: the full low-ring plan passes") { t in
+    let report = CoverageCheck.evaluate(planSamples())
+    t.check(report.passed, "failures: \(report.failures)")
+    t.check(report.lowAngleCount >= CoverageCheck.minLowAngleCount, "low count \(report.lowAngleCount)")
+}
+
+runCase("coverage: a 90-degree wedge never photographed fails, naming the side") { t in
+    let report = CoverageCheck.evaluate(planSamples(dropWedge: 90...180))
+    t.check(!report.passed, "must fail")
+    t.check(report.failures.contains { $0.contains("one side was never photographed") },
+            "names the missing side: \(report.failures)")
+    t.check(report.walkGapDeg > 60, "walk gap \(report.walkGapDeg)")
+}
+
+runCase("coverage: nothing from below fails, pointing at the flip pass") { t in
+    let report = CoverageCheck.evaluate(planSamples(dropLow: true, lowRings: false))
+    t.check(!report.passed, "must fail")
+    t.checkEqual(report.lowAngleCount, 0, "low count")
+    t.check(report.failures.contains { $0.contains("pictures from below") }, "reason: \(report.failures)")
+}
+
+runCase("coverage: the OLD 6-shot bottom cluster is no longer enough") { t in
+    // Job 1's good set: 6 pictures at -75 and nothing between -75 and +15
+    // measurably bulged the bottom edge ~2 mm, so this must now fail.
+    let report = CoverageCheck.evaluate(planSamples(lowRings: false))
+    t.check(!report.passed, "must fail")
+    t.check(report.failures.contains { $0.contains("only 6 pictures from below") },
+            "reason carries the number: \(report.failures)")
+}
+
+runCase("enough-to-print: too few low-angle pictures fails that check") { t in
+    let stats = EnoughToPrint.CaptureStats(passesCompleted: 3, usableImageCount: 80,
+                                           blurredShare: 0.05, lowLightShare: 0.02,
+                                           bottomCaptured: true, lowAngleImageCount: 6)
+    let answer = EnoughToPrint.decide(capture: stats, mesh: nil)
+    t.check(!answer.enough, "not enough")
+    t.check(answer.failedChecks.contains { $0.name == "low-angle pictures" && $0.reason.contains("6") },
+            "the low-angle check failed with the number: \(answer.failedChecks.map(\.reason))")
+}
+
 // Skins (Part D, testable without Xcode) -------------------------------------
 
 runCase("skins: A, B and C all parse and pass the contrast test") { t in

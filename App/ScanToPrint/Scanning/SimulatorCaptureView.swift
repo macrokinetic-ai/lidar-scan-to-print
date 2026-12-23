@@ -79,31 +79,35 @@ struct SimulatorCaptureView: View {
 
     private func load(_ setURL: URL) {
         copying = true
+        let loadingProject = project  // capture on the main actor, use off it
         Task.detached {
             do {
                 let fm = FileManager.default
-                try? fm.removeItem(at: project.imagesURL)
-                try fm.createDirectory(at: project.imagesURL, withIntermediateDirectories: true)
+                try? fm.removeItem(at: loadingProject.imagesURL)
+                try fm.createDirectory(at: loadingProject.imagesURL, withIntermediateDirectories: true)
                 for name in try fm.contentsOfDirectory(atPath: setURL.path)
-                where (name as NSString).pathExtension.lowercased() == "png" {
+                where (name as NSString).pathExtension.lowercased() == "png"
+                    || name == "manifest.json" {
                     try fm.copyItem(at: setURL.appendingPathComponent(name),
-                                    to: project.imagesURL.appendingPathComponent(name))
+                                    to: loadingProject.imagesURL.appendingPathComponent(name))
                 }
                 await MainActor.run {
                     project.isSyntheticTestData = true
-                    // A full synthetic set stands in for all 3 passes;
-                    // the no-bottom set drops the bottom cluster, which
-                    // CaptureStatsBuilder cannot see from images alone, so
-                    // mark the passes from the set's name.
+                    // A full synthetic set stands in for all 3 passes; the
+                    // bad sets fail from the manifest's own camera angles
+                    // (coverage), not from a name-based special case.
                     let setName = setURL.lastPathComponent
                     project.passesCompleted = 3
-                    project.bottomSkippedOnPurpose = setName.contains("no-bottom")
+                    project.bottomSkippedOnPurpose = false
                     project.captureStats = CaptureStatsBuilder.stats(for: project)
-                    if setName.contains("no-bottom") {
-                        project.captureStats?.bottomCaptured = false
-                        project.captureStats?.bottomSkippedOnPurpose = false // not on purpose: it is the bad set
+                    project.coverage = CaptureStatsBuilder.manifestCoverage(for: project)
+                    if setName.contains("no-bottom") || setName.contains("missing-side") {
+                        project.captureStats?.bottomCaptured =
+                            (project.coverage?.lowAngleCount ?? 0) > 0
                     }
-                    project.lastAnswer = EnoughToPrint.decide(capture: project.captureStats!, mesh: nil)
+                    project.lastAnswer = EnoughToPrint.decide(capture: project.captureStats!,
+                                                              coverage: project.coverage,
+                                                              mesh: nil)
                     project.save()
                     copying = false
                     dismiss()

@@ -16,7 +16,8 @@ struct AnswerView: View {
 
     private var answer: EnoughToPrint.Answer? {
         if let stats = project.captureStats {
-            return EnoughToPrint.decide(capture: stats, mesh: meshReport)
+            return EnoughToPrint.decide(capture: stats, coverage: project.coverage,
+                                        mesh: meshReport)
         }
         return project.lastAnswer
     }
@@ -158,7 +159,9 @@ struct AnswerView: View {
                 meshReport = report
                 project.scannedLongestMM = report.longestSideMeasuredMM
                 if let stats = project.captureStats {
-                    project.lastAnswer = EnoughToPrint.decide(capture: stats, mesh: report)
+                    project.lastAnswer = EnoughToPrint.decide(capture: stats,
+                                                              coverage: project.coverage,
+                                                              mesh: report)
                 }
                 project.save()
             } catch {

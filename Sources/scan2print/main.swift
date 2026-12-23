@@ -92,16 +92,46 @@ func parseOptions(_ args: [String]) -> CommonOptions {
     return options
 }
 
+/// Coverage from a synthetic set's manifest.json (true angles, written by
+/// Tools/blender/render_test_sets.py) - the fallback when the session gave
+/// no solved poses. Real scans have no manifest; they use solved poses.
+func manifestCoverage(imagesDir: String) -> CoverageCheck.Report? {
+    for candidate in [imagesDir + "/manifest.json",
+                      (imagesDir as NSString).deletingLastPathComponent + "/manifest.json"] {
+        guard let data = FileManager.default.contents(atPath: candidate),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let shots = json["shots"] as? [[String: Any]], !shots.isEmpty else { continue }
+        let samples = shots.compactMap { shot -> CoverageCheck.CameraSample? in
+            guard let elevation = shot["elevation_deg"] as? Double,
+                  let azimuth = shot["azimuth_deg"] as? Double else { return nil }
+            return CoverageCheck.CameraSample(azimuthDeg: azimuth, elevationDeg: elevation)
+        }
+        guard !samples.isEmpty else { continue }
+        return CoverageCheck.evaluate(samples)
+    }
+    return nil
+}
+
 /// Runs the shared check on a loaded mesh and writes STL + 3MF + report.json
 /// + report.txt into `outputDir`. Returns the process exit code
 /// (0 PASS, 1 FAIL, 2 error), same meaning as scan_to_print.py.
-func checkAndWrite(mesh: Mesh, longestMM: Double, options: CommonOptions, outputDir: String) -> Int32 {
+func checkAndWrite(mesh: Mesh, longestMM: Double, options: CommonOptions, outputDir: String,
+                   coverage: CoverageCheck.Report? = nil) -> Int32 {
     var checkOptions = MeshChecker.Options()
     checkOptions.rawUnitsPerMM = options.rawUnitsPerMM
     checkOptions.closeBottom = options.closeBottom
     checkOptions.closeHoles = options.closeHoles
 
     var report = MeshChecker.check(mesh, longestMM: longestMM, options: checkOptions)
+    report.coverage = coverage
+    if let coverage, !coverage.passed {
+        // A watertight mesh over unseen sides is INVENTED surface - Apple's
+        // engine closes such holes itself, so coverage failure beats a
+        // clean mesh check (job 2, point 4). No STL from guessed geometry.
+        if report.status == .pass { report.reasons = [] }
+        report.status = .fail
+        report.reasons.append(contentsOf: coverage.failures)
+    }
 
     let fm = FileManager.default
     try? fm.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
@@ -222,14 +252,16 @@ case "build":
     try? FileManager.default.removeItem(atPath: rebuiltOBJ)
 
     print("rebuilding \(imageCount) images at detail '\(options.detail.rawValue)' (PhotogrammetrySession)...")
+    var cameraPositionsYUp: [Vec3] = []
     do {
         if #available(macOS 12.0, *) {
             var lastShown = -1
             // USDZ out of the session, then OBJ via ModelIO: this macOS's
             // PhotogrammetrySession refuses a .obj modelFile (invalidOutput).
-            try Photogrammetry.reconstruct(imagesDirectory: imagesDir,
-                                           outputURL: URL(fileURLWithPath: rebuiltUSDZ),
-                                           detail: options.detail) { fraction in
+            cameraPositionsYUp = try Photogrammetry.reconstruct(
+                imagesDirectory: imagesDir,
+                outputURL: URL(fileURLWithPath: rebuiltUSDZ),
+                detail: options.detail) { fraction in
                 let percent = Int(fraction * 100)
                 if percent / 10 != lastShown / 10 {
                     lastShown = percent
@@ -247,8 +279,26 @@ case "build":
     }
 
     do {
-        let mesh = try OBJIO.load(path: rebuiltOBJ)
-        exit(checkAndWrite(mesh: mesh, longestMM: longestMM, options: options, outputDir: outputDir))
+        var mesh = try OBJIO.load(path: rebuiltOBJ)
+        // PhotogrammetrySession's world is Y-up (gravity). Everything in
+        // this package speaks Z-up ("the bottom" = low z), so convert the
+        // mesh AND the camera positions once, here.
+        mesh.convertYUpToZUp()
+        let positions = cameraPositionsYUp.map(Mesh.yUpToZUp)
+
+        var coverage: CoverageCheck.Report?
+        if !positions.isEmpty, let bb = mesh.boundingBox() {
+            let centre = (bb.min + bb.max) * 0.5
+            coverage = CoverageCheck.check(positions: positions, centre: centre)
+            print("coverage: \(positions.count) solved cameras, \(coverage!.lowAngleCount) from below")
+        } else if let fallback = manifestCoverage(imagesDir: imagesDir) {
+            coverage = fallback
+            print("coverage: no solved poses; using the synthetic set's manifest.json angles")
+        } else {
+            print("coverage: no camera poses and no manifest.json - coverage not checked")
+        }
+        exit(checkAndWrite(mesh: mesh, longestMM: longestMM, options: options,
+                           outputDir: outputDir, coverage: coverage))
     } catch {
         print("could not load the rebuilt mesh: \(error)")
         exit(2)
@@ -348,14 +398,24 @@ case "serve":
                     let usdz = outputDir + "/rebuilt.usdz"
                     let obj = outputDir + "/rebuilt.obj"
                     try? FileManager.default.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
-                    try Photogrammetry.reconstruct(imagesDirectory: imagesDir,
-                                                   outputURL: URL(fileURLWithPath: usdz),
-                                                   detail: buildOptions.detail) { _ in }
+                    let positionsYUp = try Photogrammetry.reconstruct(
+                        imagesDirectory: imagesDir,
+                        outputURL: URL(fileURLWithPath: usdz),
+                        detail: buildOptions.detail) { _ in }
                     try Photogrammetry.convertUSDZToOBJ(usdz: URL(fileURLWithPath: usdz),
                                                         obj: URL(fileURLWithPath: obj))
-                    let mesh = try OBJIO.load(path: obj)
+                    var mesh = try OBJIO.load(path: obj)
+                    mesh.convertYUpToZUp()
+                    var coverage: CoverageCheck.Report?
+                    if !positionsYUp.isEmpty, let bb = mesh.boundingBox() {
+                        coverage = CoverageCheck.check(positions: positionsYUp.map(Mesh.yUpToZUp),
+                                                       centre: (bb.min + bb.max) * 0.5)
+                    } else {
+                        coverage = manifestCoverage(imagesDir: imagesDir)
+                    }
                     let code = checkAndWrite(mesh: mesh, longestMM: longestMM,
-                                             options: buildOptions, outputDir: outputDir)
+                                             options: buildOptions, outputDir: outputDir,
+                                             coverage: coverage)
                     let reportJSON = try? String(contentsOfFile: outputDir + "/report.json", encoding: .utf8)
                     return (code == 0, code == 0 ? "PASS" : "FAIL/ERROR (exit \(code))", reportJSON)
                 }

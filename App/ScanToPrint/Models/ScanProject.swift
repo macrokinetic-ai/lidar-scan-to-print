@@ -26,6 +26,10 @@ final class ScanProject: Identifiable, Codable {
     /// bounding box, LiDAR scale), to show beside the entered number.
     var scannedLongestMM: Double?
     var captureStats: EnoughToPrint.CaptureStats?
+    /// Camera coverage (which directions actually saw the object). From
+    /// the synthetic set's manifest in the Simulator; on a real scan the
+    /// Mac helper computes it from the solved camera poses.
+    var coverage: CoverageCheck.Report?
     var lastAnswer: EnoughToPrint.Answer?
     /// Set when the capture used the MADE (synthetic) picture sets in the
     /// Simulator; shown in the UI so a synthetic test is never mistaken
@@ -34,7 +38,7 @@ final class ScanProject: Identifiable, Codable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, createdAt, passesCompleted, bottomSkippedOnPurpose
-        case enteredLongestMM, scannedLongestMM, captureStats, lastAnswer, isSyntheticTestData
+        case enteredLongestMM, scannedLongestMM, captureStats, coverage, lastAnswer, isSyntheticTestData
     }
 
     init(name: String) {
@@ -55,6 +59,7 @@ final class ScanProject: Identifiable, Codable {
         enteredLongestMM = try c.decodeIfPresent(Double.self, forKey: .enteredLongestMM)
         scannedLongestMM = try c.decodeIfPresent(Double.self, forKey: .scannedLongestMM)
         captureStats = try c.decodeIfPresent(EnoughToPrint.CaptureStats.self, forKey: .captureStats)
+        coverage = try c.decodeIfPresent(CoverageCheck.Report.self, forKey: .coverage)
         lastAnswer = try c.decodeIfPresent(EnoughToPrint.Answer.self, forKey: .lastAnswer)
         isSyntheticTestData = try c.decodeIfPresent(Bool.self, forKey: .isSyntheticTestData) ?? false
     }
@@ -69,6 +74,7 @@ final class ScanProject: Identifiable, Codable {
         try c.encodeIfPresent(enteredLongestMM, forKey: .enteredLongestMM)
         try c.encodeIfPresent(scannedLongestMM, forKey: .scannedLongestMM)
         try c.encodeIfPresent(captureStats, forKey: .captureStats)
+        try c.encodeIfPresent(coverage, forKey: .coverage)
         try c.encodeIfPresent(lastAnswer, forKey: .lastAnswer)
         try c.encode(isSyntheticTestData, forKey: .isSyntheticTestData)
     }

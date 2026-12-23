@@ -2,7 +2,11 @@
 // Copyright (C) 2026 MacroKinetic MediaTech Limited
 import Foundation
 #if canImport(RealityKit) && !targetEnvironment(simulator)
+// BOTH imports are needed: ObjectCaptureSession lives in the
+// RealityKit x SwiftUI cross-import overlay (_RealityKit_SwiftUI), which
+// only loads when RealityKit AND SwiftUI are imported together.
 import RealityKit
+import SwiftUI
 #endif
 
 /// One big instruction at a time, built from ObjectCaptureSession's REAL
@@ -14,7 +18,7 @@ enum GuidanceText {
         switch passNumber {
         case 1: return "Walk around it slowly"
         case 2: return "Again, from higher up"
-        default: return "Turn it over for the bottom"
+        default: return "Turned over - all the way around again"
         }
     }
 

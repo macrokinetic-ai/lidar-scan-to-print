@@ -149,7 +149,7 @@ enum KeychainToken {
     }
 
     static func load() throws -> Stored? {
-        var query: [String: Any] = [
+        let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: "pairing",
