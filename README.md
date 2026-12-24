@@ -4,14 +4,23 @@ A small Blender script that turns a scanned mesh (OBJ) into an STL you can
 print, **in real millimetres**, and tells you plainly whether the mesh is
 printable. If it is not, you get no STL and a report that says why.
 
-> **This branch (`app-v1`) adds the Scan to Print system around that script:**
-> an iPhone/iPad scanning app (`App/`, English and Traditional Chinese), a Mac
-> helper that rebuilds photos into a checked, scaled 3MF + STL with Apple's
-> PhotogrammetrySession (`scan2print`, works with Command Line Tools alone,
-> no Xcode), a shared Swift mesh-check engine with the same rules as the
-> Blender script (`Sources/ScanToPrintCore`), printer connectors anyone can
-> extend (`Sources/ScanToPrintConnectors`), and synthetic Blender test sets
-> with a known true size (`Tools/blender/`). See "The Swift side" below.
+**New: Scan to Print, an iPhone/iPad app.** Walk around an object with the
+phone, and a Mac turns the pictures into a checked STL and 3MF in real
+millimetres. English and Traditional Chinese. It is an early version: install
+it yourself with Xcode, and tell us in the Issues what went wrong.
+
+- [Put the app on your iPhone](App/README.md#put-it-on-your-own-iphone)
+  - needs a Mac with Xcode, and an iPhone or iPad Pro with LiDAR
+  - change the Bundle Identifier to your own first
+  - with a free Apple account, install again every 7 days (your scans stay)
+- [Print the A4 scan sheet](docs/scan-sheet-A4.pdf) (at 100%)
+- [Make the fine model on the Mac](#the-swift-side) with `scan2print`
+
+It works best on matt things with a pattern, about 5 to 30 cm. Shiny, clear,
+one-colour and very thin things (3 mm legs) often fail, and it says so.
+
+The rest of this page starts with the older Blender script, for a mesh you
+already have.
 
 ![Demo: a scanned pawn before cleanup, after cleanup, the report, and a broken mesh that fails](docs/demo.gif)
 
@@ -238,7 +247,7 @@ is byte-identical after each run, and the calibration maths.
 The demo video and images are rebuilt with `docs/make_demo.sh` (needs ffmpeg
 and Python with Pillow).
 
-## The Swift side (branch app-v1)
+## The Swift side
 
 One phrase: scan on the phone -> the app says honestly whether the data is
 enough -> the Mac rebuilds, checks, scales -> Bambu Studio opens with the

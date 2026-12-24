@@ -7,12 +7,10 @@ Status (23 Dec 2026, job 2): **compiles and runs in the Simulator.**
   screen in skins A/B/C are in the job-2 report. The first Simulator run
   caught a real bug (the blur floor marked every sharp picture blurred);
   fixed with measured numbers.
-- Runs on a real iPhone 13 Pro. The first real scan (24 Dec 2026) gave 93
-  pictures but no finished circle; the scan flow was rebuilt after it. The new
-  flow has only been seen in the Simulator so far. Not yet proven on a phone:
-  the phone's light during a scan, our own shutter, moving on before Apple's
-  dial is full, the live progress from the real camera places, and the circles
-  with the object on its side joining the same model.
+- Runs on a real iPhone 13 Pro. A full scan on 24 Dec 2026 finished all three
+  circles in one go: 93 pictures in 6.5 minutes, with the phone's light on
+  during the scan and the live percentage within 9 points of the estimate from
+  the real camera places.
 
 ## What it is
 
@@ -56,26 +54,32 @@ xcodebuild -project ScanToPrint.xcodeproj -scheme ScanToPrint \
   CODE_SIGNING_ALLOWED=NO
 ```
 
-## Putting it on the real iPhone 13 Pro (Benny's clicks)
+## Put it on your own iPhone
 
-Nothing here signs in anywhere; these steps need Benny's own Apple account,
-done by him in Xcode:
+You need a Mac with Xcode, a cable, and an iPhone or iPad Pro **with LiDAR**,
+iOS 17 or later. A free Apple account is enough.
 
-1. Open `App/ScanToPrint.xcodeproj` in Xcode.
-2. Xcode menu > Settings > Accounts > "+" > sign in with the Apple ID.
-3. Click the blue ScanToPrint project icon > TARGETS ScanToPrint >
-   Signing & Capabilities > tick "Automatically manage signing" >
-   Team: pick the personal team.
-4. Plug in the iPhone 13 Pro, unlock it, tap "Trust This Computer".
-5. On the iPhone, turn on Developer Mode: Settings > Privacy & Security >
-   Developer Mode > on > Restart. After the restart, unlock it, tap Enable
-   and enter the passcode. (The row only appears after the phone has been
-   paired with the Mac, step 4.)
-6. Top bar: choose the iPhone as the run destination, press the Play button.
-7. First run only, on the phone: Settings > General > VPN & Device
-   Management > tap the developer certificate > Trust.
-8. On a free (non-paid) Apple account the app signs for 7 days at a time;
-   rebuild from Xcode when it expires.
+1. Download this repository and open `App/ScanToPrint.xcodeproj` in Xcode.
+2. Xcode > Settings > Accounts: add your Apple account.
+3. Click the blue ScanToPrint icon > target ScanToPrint > Signing &
+   Capabilities. Pick your own team, and change **Bundle Identifier** to
+   something of your own, for example `com.yourname.scantoprint`. With ours,
+   Apple refuses to sign it for you.
+4. Plug in the phone, unlock it, tap "Trust This Computer".
+5. On the phone: Settings > Privacy & Security > Developer Mode > on, and
+   restart. (The row only appears after step 4.)
+6. In Xcode, choose your phone at the top and press the Play button.
+7. The first time, on the phone: Settings > General > VPN & Device
+   Management > your account > Trust.
+
+With a free account the app works for 7 days. Press Play in Xcode again after
+that; your scans stay on the phone. Do not delete the app, or they go too.
+
+Print the scan sheet, [`docs/scan-sheet-A4.pdf`](../docs/scan-sheet-A4.pdf),
+on A4 at 100% and measure its 100 mm line. The app explains the rest.
+
+The phone alone makes a quick model. The fine, checked STL and 3MF are made
+on a Mac with `scan2print`, see "The Swift side" in the main README.
 
 ## Files
 
