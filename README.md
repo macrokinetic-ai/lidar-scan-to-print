@@ -1,26 +1,221 @@
 # lidar-scan-to-print
 
-A small Blender script that turns a scanned mesh (OBJ) into an STL you can
-print, **in real millimetres**, and tells you plainly whether the mesh is
-printable. If it is not, you get no STL and a report that says why.
+**Scan to Print: turn a real object into a 3D-printable model with an iPhone.**
+Walk around the object three times. The phone guides you, a Mac builds the
+model in real millimetres, and the app tells you plainly whether it is good
+enough to print.
 
-**New: Scan to Print, an iPhone/iPad app.** Walk around an object with the
-phone, and a Mac turns the pictures into a checked STL and 3MF in real
-millimetres. English and Traditional Chinese. It is an early version: install
-it yourself with Xcode, and tell us in the Issues what went wrong.
+Free and open source. English and Traditional Chinese. An early version: we
+are looking for people to try it.
 
-- [Put the app on your iPhone](App/README.md#put-it-on-your-own-iphone)
-  - needs a Mac with Xcode, and an iPhone or iPad Pro with LiDAR
-  - change the Bundle Identifier to your own first
-  - with a free Apple account, install again every 7 days (your scans stay)
-- [Print the A4 scan sheet](docs/scan-sheet-A4.pdf) (at 100%)
-- [Make the fine model on the Mac](#the-swift-side) with `scan2print`
+<!-- PLACE FOR PICTURE 1: real object | scan | print, side by side.
+     docs/compare.jpg, about 1600 px wide. Matt object, plain background,
+     no room or person in view. -->
+<!-- PLACE FOR THE FILM: 30 seconds, object -> scan -> model -> print.
+     docs/scan-to-print.gif (under 10 MB), with a link to an MP4. -->
 
-It works best on matt things with a pattern, about 5 to 30 cm. Shiny, clear,
-one-colour and very thin things (3 mm legs) often fail, and it says so.
+## How it works
 
-The rest of this page starts with the older Blender script, for a mesh you
-already have.
+1. **Scan.** Put the object on the [printed A4 sheet](docs/scan-sheet-A4.pdf)
+   and walk around it: standing, on one side, on its other side. The app takes
+   the pictures and shows how much of each circle is done.
+2. **Build.** Your own Mac turns the pictures into a model and scales it to the
+   length you measured. The pictures go only from your phone to your Mac.
+3. **Check.** Holes, loose parts, size and missing sides are checked. You get
+   an STL and a 3MF, or a clear reason why not.
+4. **Print.** Open it in your slicer. Nothing goes to a printer by itself.
+
+## What you need
+
+- an iPhone or iPad Pro **with LiDAR**, iOS 17 or later
+- a Mac with Xcode; macOS 15 for objects you lay down between circles
+- a free Apple account (you then install the app again every 7 days; your
+  scans stay)
+- a ruler, and a printer for the A4 sheet
+
+It is not in the App Store, so you install it yourself with Xcode.
+
+## Start
+
+1. [Put the app on your iPhone](App/README.md#put-it-on-your-own-iphone).
+2. Print the [scan sheet](docs/scan-sheet-A4.pdf) at 100%.
+3. On the Mac, in this folder, connect the phone once, then receive scans:
+
+   ```sh
+   swift run scan2print pair
+   swift run scan2print serve
+   ```
+
+More commands: [The Swift side](#the-swift-side).
+
+## What to expect
+
+- **Works best:** matt things with a pattern, about 5 to 30 cm.
+- **Often fails:** shiny, clear, one-colour or very thin things (3 mm legs).
+  Paper tape with pen marks helps.
+- **How exact:** in the one full scan we have measured, a glossy printed pony,
+  half of the surface was within about 0.6 mm of its design and 95% within
+  2.9 mm, after matching the size. It was good enough to print, with one rough
+  leg. We need more scans to know what is normal.
+- Tested on one phone so far, an iPhone 13 Pro.
+
+## How to help
+
+You do not have to write code.
+
+- **Try a scan and tell us.** A failed scan is just as useful.
+  [Open an issue](https://github.com/macrokinetic-ai/lidar-scan-to-print/issues/new).
+- **Report a problem**, or say which words in the app were not clear.
+- **Translate** the app into your language.
+- **Write code**, or test on another iPhone or iPad.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how, and
+[open tasks](docs/open-tasks.md) has things to start with.
+
+## The Swift side
+
+One phrase: scan on the phone -> the app says honestly whether the data is
+enough -> the Mac rebuilds, checks, scales -> Bambu Studio opens with the
+model on the plate -> a person presses Print. Nothing ever goes to a
+printer by itself.
+
+```sh
+# Build everything Swift (works with Command Line Tools alone, no Xcode):
+swift build
+
+# Run every check - mesh rules, enough-to-print, skins, connectors,
+# pairing/upload loopback:
+swift run selftest
+
+# Does Apple photogrammetry run on this Mac?
+swift run scan2print check-photogrammetry
+
+# Photos -> checked, scaled STL + 3MF + report:
+swift run scan2print build <folder with images/> --longest-mm 75 --detail full
+# add --open to open the 3MF in Bambu Studio (route 1; never prints by itself)
+# add --close-bottom / --close-holes to cap holes (OFF by default; every
+# capped place is listed in the report as amber)
+# add --bottom-skipped when the object could not be turned over: missing
+# pictures from below then do not fail it, and the report says the bottom
+# was not scanned (the app sends this choice by itself)
+# add --cut-below-mm 12 to leave out a stand: everything lower than 12 mm (in
+# the scan's own size) goes, and the report says the new under side is made up
+# add --check-line-mm 99.5 when the 100 mm line on the printed scan sheet is
+# not exactly 100 mm on paper
+
+# The size by the printed scan sheet (docs/scan-sheet-A4.pdf, print at 100%),
+# from an earlier rebuild:
+swift run scan2print sheet <folder with images/> <output>/rebuilt-cameras.csv
+
+# Join the positions of an earlier rebuild by their shape again:
+swift run -c release scan2print join <output> joined.obj
+
+# Check an existing mesh instead of photos:
+swift run scan2print check model.obj --longest-mm 75
+
+# Mac helper for the app (pairing by a code shown here; no open port
+# without pairing):
+swift run scan2print pair     # shows the 6-digit code, waits for the phone
+swift run scan2print serve    # receives projects from paired phones
+```
+
+`--longest-mm` is the longest side of the smallest upright box the object fits
+in, whatever way it stood on the table (for the test pony 85.4 mm, not the
+82.1 mm along its body). The report gives all three sizes: check one more.
+
+### An object that was laid down between circles
+
+Apple's engine places pictures by whatever has most marks. On a plain object
+that is the table or the sheet, so circles with the object in another position
+come out wrong or are left out. `build` therefore:
+
+1. rebuilds everything, and checks with the direction of gravity stored in
+   each picture that every position was joined by the object, not the table;
+2. if not, rebuilds each position alone, hides the background with those
+   models, and rebuilds all together (up to five rebuilds, so it takes longer);
+3. if there is no pattern to join by (shiny things), fits the positions onto
+   each other by their shape, and takes each place from the circle that saw it
+   best. The report says so, and how far the circles lie apart;
+4. if they still do not fit, uses the first position only, fails, and says so.
+
+Joining by shape, measured: a made pony with a known shape came out 0.2 mm
+from it (middle value; 95% within 0.6 mm). A real scan of a glossy 3D-printed
+pony came out 0.6 mm from its design (95% within 2.9 mm): good enough to
+recognise and print, with some rough spots. Matt things come out better.
+
+The app writes `circles.json` next to the pictures: which circle each one
+belongs to. Older scans have none; then the pictures the engine leaves out are
+taken as the moved object. Needs macOS 15; older Macs do step 1 only.
+
+An object with one plain colour that looks alike from several sides (a bare
+box, a round vase) cannot be joined and is refused. Small pieces of paper tape
+with pen marks give it something to hold on to.
+
+Synthetic test sets with a KNOWN true size (made pictures, not real scans
+- they prove the pipeline, never the accuracy of a real phone scan):
+
+```sh
+PONY_STL=/path/to/pony-v1-AB.stl OUT_DIR=/tmp/test-sets \
+  Tools/blender/render_test_sets.sh
+```
+
+| Piece | Where | State |
+|---|---|---|
+| Shared mesh checks (same rules as scan_to_print.py, plus close-bottom/holes and naming the open side) | `Sources/ScanToPrintCore` | tested, `swift run selftest` |
+| "Enough to print / Not yet" checks incl. camera coverage | `Sources/ScanToPrintCore` | tested |
+| Mac helper CLI | `Sources/scan2print` | works end to end on the synthetic sets |
+| Phone-to-Mac transfer + pairing | `Sources/ScanToPrintTransfer` | loopback-tested |
+| Printer connectors + test kit | `Sources/ScanToPrintConnectors` | see its README table |
+| iPhone/iPad app | `App/` | runs on an iPhone 13 Pro and in the Simulator; one full three-circle scan done, the newest scan hints not yet tried by a person (see App/README.md) |
+| Skins A/B/C | `Skins/` | JSON validated incl. 4.5:1 contrast |
+
+### Measured accuracy - MADE PICTURES, NOT A PHONE SCAN
+
+Every number below comes from Blender-rendered test sets with a known true
+size (`Tools/blender/render_test_sets.sh`). They prove the pipeline and
+show what camera coverage does; they say NOTHING about a real phone scan,
+whose numbers wait for the real-iPhone test (BRIEF "Proof").
+
+Sizes. The longest side is locked by the typed measurement; the other two
+axes carry the real error:
+
+| Set | True (mm) | Rebuilt (mm) | Error (mm) |
+|---|---|---|---|
+| Pony, 82 pics, NOTHING between -75° and +15° | 82.06 × 75.00 × 52.23 | 82.06 × 77.15 × 52.30 | set / **+2.15** / +0.07 |
+| Pony, same + low rings at -20° and -45° (124 pics) | " | 82.06 × 75.10 × 52.03 | set / **+0.10** / -0.20 |
+| Box, 82 pics, no low rings | 60.00 × 40.00 × 20.00 | 60.00 × 40.25 × 21.94 | set / +0.25 / **+1.94** |
+| Box, same + low rings (124 pics) | " | 60.00 × 40.10 × 20.20 | set / +0.10 / **+0.20** |
+
+The ~2 mm was ONE cause: the band the cameras never saw (below +15°)
+is invented by Apple's reconstruction and bulges downward. Two full rings
+from below fix it; picture count and resolution barely move it.
+
+Surface distance (rebuilt against the original, after alignment) and the
+"legs really seen apart" count (a horizontal slice at mid-leg height;
+the original pony cuts 4 separate legs there):
+
+| Camera plan | mean (mm) | 95% (mm) | largest (mm) | legs (of 4) |
+|---|---|---|---|---|
+| 82 @ 1200 px, full | 0.42 | 1.83 | 9.0 (bottom) | 1 |
+| 82 @ 2000 px, full | 0.26 | 1.03 | 5.5 (bottom) | 2 |
+| 124 @ 1200 px + low rings, full | 0.13 | 0.27 | 1.6 | **4** |
+| 124 @ 1200 px + low rings, raw | 0.11 | 0.25 | 2.0 | **4** |
+| 242 @ 1600 px + low rings, full | 0.10 | 0.23 | 1.1 | **4** |
+| 242 @ 1600 px + low rings, raw | 0.11 | 0.23 | 1.4 | **4** |
+
+What brings what back: the LOW RINGS bring back the legs, the under side
+and the last 2 mm of size truth. More and bigger pictures polish the
+tail of the error (max 1.6 -> 1.1 mm). `.raw` changed nothing measurable
+here. Nothing tried brought back the pony's engraved face (eyes, mouth,
+~0.3 mm deep): that relief sits at the same scale as the remaining error,
+and the painted speckle hides it. Overall size alone hides all of this -
+which is why the checks measure coverage and surface, not just the box.
+
+# The Blender script
+
+The older tool in this repository. It cleans a mesh you already have (OBJ) and
+writes an STL **in real millimetres**, only if the mesh is printable. If not,
+you get no STL and a report that says why. It needs Blender, not a phone.
 
 ![Demo: a scanned pawn before cleanup, after cleanup, the report, and a broken mesh that fails](docs/demo.gif)
 
@@ -246,145 +441,6 @@ is byte-identical after each run, and the calibration maths.
 
 The demo video and images are rebuilt with `docs/make_demo.sh` (needs ffmpeg
 and Python with Pillow).
-
-## The Swift side
-
-One phrase: scan on the phone -> the app says honestly whether the data is
-enough -> the Mac rebuilds, checks, scales -> Bambu Studio opens with the
-model on the plate -> a person presses Print. Nothing ever goes to a
-printer by itself.
-
-```sh
-# Build everything Swift (works with Command Line Tools alone, no Xcode):
-swift build
-
-# Run every check - mesh rules, enough-to-print, skins, connectors,
-# pairing/upload loopback:
-swift run selftest
-
-# Does Apple photogrammetry run on this Mac?
-swift run scan2print check-photogrammetry
-
-# Photos -> checked, scaled STL + 3MF + report:
-swift run scan2print build <folder with images/> --longest-mm 75 --detail full
-# add --open to open the 3MF in Bambu Studio (route 1; never prints by itself)
-# add --close-bottom / --close-holes to cap holes (OFF by default; every
-# capped place is listed in the report as amber)
-# add --bottom-skipped when the object could not be turned over: missing
-# pictures from below then do not fail it, and the report says the bottom
-# was not scanned (the app sends this choice by itself)
-# add --cut-below-mm 12 to leave out a stand: everything lower than 12 mm (in
-# the scan's own size) goes, and the report says the new under side is made up
-# add --check-line-mm 99.5 when the 100 mm line on the printed scan sheet is
-# not exactly 100 mm on paper
-
-# The size by the printed scan sheet (docs/scan-sheet-A4.pdf, print at 100%),
-# from an earlier rebuild:
-swift run scan2print sheet <folder with images/> <output>/rebuilt-cameras.csv
-
-# Join the positions of an earlier rebuild by their shape again:
-swift run -c release scan2print join <output> joined.obj
-
-# Check an existing mesh instead of photos:
-swift run scan2print check model.obj --longest-mm 75
-
-# Mac helper for the app (pairing by a code shown here; no open port
-# without pairing):
-swift run scan2print pair     # shows the 6-digit code, waits for the phone
-swift run scan2print serve    # receives projects from paired phones
-```
-
-`--longest-mm` is the longest side of the smallest upright box the object fits
-in, whatever way it stood on the table (for the test pony 85.4 mm, not the
-82.1 mm along its body). The report gives all three sizes: check one more.
-
-### An object that was laid down between circles
-
-Apple's engine places pictures by whatever has most marks. On a plain object
-that is the table or the sheet, so circles with the object in another position
-come out wrong or are left out. `build` therefore:
-
-1. rebuilds everything, and checks with the direction of gravity stored in
-   each picture that every position was joined by the object, not the table;
-2. if not, rebuilds each position alone, hides the background with those
-   models, and rebuilds all together (up to five rebuilds, so it takes longer);
-3. if there is no pattern to join by (shiny things), fits the positions onto
-   each other by their shape, and takes each place from the circle that saw it
-   best. The report says so, and how far the circles lie apart;
-4. if they still do not fit, uses the first position only, fails, and says so.
-
-Joining by shape, measured: a made pony with a known shape came out 0.2 mm
-from it (middle value; 95% within 0.6 mm). A real scan of a glossy 3D-printed
-pony came out 0.6 mm from its design (95% within 2.9 mm): good enough to
-recognise and print, with some rough spots. Matt things come out better.
-
-The app writes `circles.json` next to the pictures: which circle each one
-belongs to. Older scans have none; then the pictures the engine leaves out are
-taken as the moved object. Needs macOS 15; older Macs do step 1 only.
-
-An object with one plain colour that looks alike from several sides (a bare
-box, a round vase) cannot be joined and is refused. Small pieces of paper tape
-with pen marks give it something to hold on to.
-
-Synthetic test sets with a KNOWN true size (made pictures, not real scans
-- they prove the pipeline, never the accuracy of a real phone scan):
-
-```sh
-PONY_STL=/path/to/pony-v1-AB.stl OUT_DIR=/tmp/test-sets \
-  Tools/blender/render_test_sets.sh
-```
-
-| Piece | Where | State |
-|---|---|---|
-| Shared mesh checks (same rules as scan_to_print.py, plus close-bottom/holes and naming the open side) | `Sources/ScanToPrintCore` | tested, `swift run selftest` |
-| "Enough to print / Not yet" checks incl. camera coverage | `Sources/ScanToPrintCore` | tested |
-| Mac helper CLI | `Sources/scan2print` | works end to end on the synthetic sets |
-| Phone-to-Mac transfer + pairing | `Sources/ScanToPrintTransfer` | loopback-tested |
-| Printer connectors + test kit | `Sources/ScanToPrintConnectors` | see its README table |
-| iPhone/iPad app | `App/` | runs on an iPhone 13 Pro and in the Simulator; the present scan flow has not been proven in a real scan yet (see App/README.md) |
-| Skins A/B/C | `Skins/` | JSON validated incl. 4.5:1 contrast |
-
-### Measured accuracy - MADE PICTURES, NOT A PHONE SCAN
-
-Every number below comes from Blender-rendered test sets with a known true
-size (`Tools/blender/render_test_sets.sh`). They prove the pipeline and
-show what camera coverage does; they say NOTHING about a real phone scan,
-whose numbers wait for the real-iPhone test (BRIEF "Proof").
-
-Sizes. The longest side is locked by the typed measurement; the other two
-axes carry the real error:
-
-| Set | True (mm) | Rebuilt (mm) | Error (mm) |
-|---|---|---|---|
-| Pony, 82 pics, NOTHING between -75° and +15° | 82.06 × 75.00 × 52.23 | 82.06 × 77.15 × 52.30 | set / **+2.15** / +0.07 |
-| Pony, same + low rings at -20° and -45° (124 pics) | " | 82.06 × 75.10 × 52.03 | set / **+0.10** / -0.20 |
-| Box, 82 pics, no low rings | 60.00 × 40.00 × 20.00 | 60.00 × 40.25 × 21.94 | set / +0.25 / **+1.94** |
-| Box, same + low rings (124 pics) | " | 60.00 × 40.10 × 20.20 | set / +0.10 / **+0.20** |
-
-The ~2 mm was ONE cause: the band the cameras never saw (below +15°)
-is invented by Apple's reconstruction and bulges downward. Two full rings
-from below fix it; picture count and resolution barely move it.
-
-Surface distance (rebuilt against the original, after alignment) and the
-"legs really seen apart" count (a horizontal slice at mid-leg height;
-the original pony cuts 4 separate legs there):
-
-| Camera plan | mean (mm) | 95% (mm) | largest (mm) | legs (of 4) |
-|---|---|---|---|---|
-| 82 @ 1200 px, full | 0.42 | 1.83 | 9.0 (bottom) | 1 |
-| 82 @ 2000 px, full | 0.26 | 1.03 | 5.5 (bottom) | 2 |
-| 124 @ 1200 px + low rings, full | 0.13 | 0.27 | 1.6 | **4** |
-| 124 @ 1200 px + low rings, raw | 0.11 | 0.25 | 2.0 | **4** |
-| 242 @ 1600 px + low rings, full | 0.10 | 0.23 | 1.1 | **4** |
-| 242 @ 1600 px + low rings, raw | 0.11 | 0.23 | 1.4 | **4** |
-
-What brings what back: the LOW RINGS bring back the legs, the under side
-and the last 2 mm of size truth. More and bigger pictures polish the
-tail of the error (max 1.6 -> 1.1 mm). `.raw` changed nothing measurable
-here. Nothing tried brought back the pony's engraved face (eyes, mouth,
-~0.3 mm deep): that relief sits at the same scale as the remaining error,
-and the painted speckle hides it. Overall size alone hides all of this -
-which is why the checks measure coverage and surface, not just the box.
 
 ## Licence
 
