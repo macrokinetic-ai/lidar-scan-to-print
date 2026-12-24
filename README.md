@@ -269,7 +269,8 @@ swift run scan2print build <folder with images/> --longest-mm 75 --detail full
 # add --check-line-mm 99.5 when the 100 mm line on the printed scan sheet is
 # not exactly 100 mm on paper
 
-# The size by the printed scan sheet, from an earlier rebuild:
+# The size by the printed scan sheet (docs/scan-sheet-A4.pdf, print at 100%),
+# from an earlier rebuild:
 swift run scan2print sheet <folder with images/> <output>/rebuilt-cameras.csv
 
 # Check an existing mesh instead of photos:
