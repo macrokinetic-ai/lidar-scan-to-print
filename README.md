@@ -282,6 +282,9 @@ swift run scan2print build <folder with images/> --longest-mm 75 --detail full
 # from an earlier rebuild:
 swift run scan2print sheet <folder with images/> <output>/rebuilt-cameras.csv
 
+# Join the positions of an earlier rebuild by their shape again:
+swift run -c release scan2print join <output> joined.obj
+
 # Check an existing mesh instead of photos:
 swift run scan2print check model.obj --longest-mm 75
 
@@ -305,7 +308,15 @@ come out wrong or are left out. `build` therefore:
    each picture that every position was joined by the object, not the table;
 2. if not, rebuilds each position alone, hides the background with those
    models, and rebuilds all together (up to five rebuilds, so it takes longer);
-3. if they still do not fit, uses the first position only, fails, and says so.
+3. if there is no pattern to join by (shiny things), fits the positions onto
+   each other by their shape, and takes each place from the circle that saw it
+   best. The report says so, and how far the circles lie apart;
+4. if they still do not fit, uses the first position only, fails, and says so.
+
+Joining by shape, measured: a made pony with a known shape came out 0.2 mm
+from it (middle value; 95% within 0.6 mm). A real scan of a glossy 3D-printed
+pony came out 0.6 mm from its design (95% within 2.9 mm): good enough to
+recognise and print, with some rough spots. Matt things come out better.
 
 The app writes `circles.json` next to the pictures: which circle each one
 belongs to. Older scans have none; then the pictures the engine leaves out are

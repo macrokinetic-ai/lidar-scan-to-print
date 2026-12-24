@@ -25,6 +25,16 @@ public struct CircleList: Codable, Sendable, Equatable {
         }
     }
 
+    /// Pictures to leave out: an older scan without a list, in a project whose
+    /// listed pictures already show the object standing and on both sides. The
+    /// first real project was like that: the old pictures had a stand in them,
+    /// and mixed in they also hid which way the object lay.
+    public static func leftOver(circleOf: [String: Int], pictures: [String]) -> Set<String> {
+        let without = Set(pictures).subtracting(circleOf.keys)
+        guard Set(circleOf.values.map(position)).isSuperset(of: [0, 1, 2]) else { return [] }
+        return without
+    }
+
     /// Picture name -> its place in the list, for the list whose file is
     /// called `<prefix>circles.json`. The last pictures can be written after
     /// the list, or not at all, so a few more or less are fine. Empty when

@@ -31,7 +31,21 @@ enum Rebuild {
     /// does not have to match when the object is off it.
     static func run(imagesDirectory: String, outputDirectory: String, detail: Photogrammetry.Detail,
                     cutBelowMM: Double?, mmPerUnit: Double, show: @escaping (String) -> Void) throws -> Output {
-        let pictures = Photogrammetry.pictures(in: imagesDirectory)
+        var pictures = Photogrammetry.pictures(in: imagesDirectory)
+        var circleOf: [String: Int] = [:]
+        for (list, names) in lists(for: pictures) { for (name, i) in names { circleOf[name] = list.circles[i] } }
+        let old = CircleList.leftOver(circleOf: circleOf, pictures: pictures.map(\.lastPathComponent))
+        pictures.removeAll { old.contains($0.lastPathComponent) }
+        let leftOut = old.isEmpty ? [] : ["\(old.count) pictures of an older scan in this project were not used: the newer scan has every circle"]
+        leftOut.forEach(show)
+        var out = try run(pictures: pictures, outputDirectory: outputDirectory, detail: detail,
+                          cutBelowMM: cutBelowMM, mmPerUnit: mmPerUnit, show: show)
+        out.notes += leftOut
+        return out
+    }
+
+    private static func run(pictures: [URL], outputDirectory: String, detail: Photogrammetry.Detail,
+                            cutBelowMM: Double?, mmPerUnit: Double, show: @escaping (String) -> Void) throws -> Output {
         let madeGravity = madeGravity(of: pictures)
         func rebuild(_ name: String, _ files: [URL], outlines: [String: Photogrammetry.Outline]? = nil,
                      detail: Photogrammetry.Detail = detail) throws -> Part {
@@ -145,6 +159,33 @@ enum Rebuild {
             }
         }
 
+        // Shiny or one-colour objects have no pattern to join by, but they do
+        // have a shape. A result that does not hold together is refused.
+        func byShape(_ why: String) throws -> Output {
+            guard cutBelowMM == nil else { return try fallBack(why) }
+            show("  \(why)")
+            show("fitting the positions onto each other by their shape...")
+            let standing = zip(parts, groups).map { part, files -> ShapeJoin.Part in
+                let turn = Upright.first(ups(part, files)).map { Upright.turn($0.up) } ?? { $0 }
+                let poses = part.poses.sorted { $0.key < $1.key }.map { CameraPose(position: turn($0.value.position), axes: $0.value.axes.map(turn)) }
+                return ShapeJoin.Part(mesh: Mesh(vertices: part.mesh.vertices.map(turn), triangles: part.mesh.triangles), poses: poses)
+            }
+            let result: ShapeJoin.Output
+            do { result = try ShapeJoin.join(standing) } catch { return try fallBack("\(why); by shape: \(error)") }
+            var all = Part(mesh: result.mesh, poses: [:], gravity: [:])
+            for (index, part) in parts.enumerated() {
+                all.gravity.merge(part.gravity) { a, _ in a }
+                for (name, pose) in zip(part.poses.keys.sorted(), standing[index].poses) {
+                    let fit = result.fits[index]
+                    all.poses[name] = CameraPose(position: fit.apply(pose.position), axes: pose.axes.map(fit.turn))
+                }
+            }
+            return upright(all, notes: ["\(groups.count) positions of the object were joined by their shape, because the pictures could not be joined by the pattern on it: " +
+                                        "\(all.poses.count) of \(names.count) pictures used",
+                                        String(format: "where two circles saw the same place they lie %.1f%% of the longest side apart (nine tenths of it: under %.1f%%)",
+                                               result.apart.middle * 100, result.apart.most * 100)])
+        }
+
         show("hiding the background and rebuilding all together...")
         var outlines: [String: Photogrammetry.Outline] = [:]
         for (index, part) in parts.enumerated() {
@@ -163,10 +204,10 @@ enum Rebuild {
         }
         let joined: Part
         do { joined = try rebuild("rebuilt-joined", pictures.filter { outlines[$0.lastPathComponent] != nil }, outlines: outlines) }
-        catch { return try fallBack("the joined rebuild failed (\(error))") }
+        catch { return try byShape("the joined rebuild failed (\(error))") }
         let fits = parts.map { TwoSetRebuild.check(joined: joined.poses, alone: $0.poses) }
         guard let back = fits[0], !fits.contains(where: { $0 == nil }) else {
-            return try fallBack("the positions could not be matched on the object")
+            return try byShape("the positions could not be matched on the object")
         }
 
         // Back into the first position's frame and size.

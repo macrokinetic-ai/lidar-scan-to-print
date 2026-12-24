@@ -2,6 +2,7 @@
 // Copyright (C) 2026 MacroKinetic MediaTech Limited
 import Foundation
 import RealityKit
+import simd
 import CoreVideo
 import ModelIO
 import ScanToPrintCore
@@ -181,6 +182,9 @@ enum Photogrammetry {
         var configuration = PhotogrammetrySession.Configuration()
         configuration.sampleOrdering = .unordered
         configuration.featureSensitivity = .normal
+        // The box the person set on the phone cuts off flat whatever is outside
+        // it: the first real scan lost the top of the head that way.
+        if #available(macOS 15.0, *) { configuration.ignoreBoundingBox = true }
         let turn = waitForTurn()
         defer { if turn >= 0 { close(turn) } }
         let before = engineFolders()

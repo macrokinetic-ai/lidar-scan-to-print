@@ -285,6 +285,11 @@ public enum RebuildScenarios {
               TwoSetRebuild.joinedByBackground([ups(up, 12) + ups(bad, 8), ups(side), ups(side * -1)]))
         let list = CircleList(circles: [1, 5, 6])
         let names = ["scan-001-a.heic", "scan-001-b.heic", "scan-001-c.heic", "scan-002-a.heic"]
+        check("circles: old pictures stay out of a complete new scan",
+              CircleList.leftOver(circleOf: ["n1": 1, "n2": 5, "n3": 6], pictures: ["o1", "n1", "n2", "n3"]) == ["o1"])
+        check("circles: an incomplete new scan keeps every picture",
+              CircleList.leftOver(circleOf: ["n1": 1, "n2": 5], pictures: ["o1", "n1", "n2"]).isEmpty
+              && CircleList.leftOver(circleOf: [:], pictures: ["o1"]).isEmpty)
         check("circles: a list is only about its own session", list.names(listFile: "scan-001-circles.json", pictures: names)
               == ["scan-001-a.heic": 0, "scan-001-b.heic": 1, "scan-001-c.heic": 2])
         check("circles: a late picture belongs to the last circle",

@@ -471,6 +471,14 @@ runCase("mac: stand cut, outlines, joining two positions, up, scan sheet") { t i
     for result in RebuildScenarios.all() { t.check(result.passed, result.name) }
 }
 
+#if DEBUG
+print("SKIP mac: joining circles by shape (needs a release build: swift run -c release selftest)")
+#else
+runCase("mac: joining circles by shape, and refusing what does not fit") { t in
+    for result in ShapeJoinScenarios.all() { t.check(result.passed, result.name) }
+}
+#endif
+
 runCase("enough-to-print: a bottom skipped on purpose needs 2 passes, nothing else is eased") { t in
     for result in CaptureScenarios.skippedBottom() { t.check(result.passed, result.name) }
 }

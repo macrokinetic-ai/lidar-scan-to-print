@@ -17,6 +17,9 @@
 //       Pictures of the object in another position (laid down or turned
 //       over) are found and joined by themselves (Rebuild.swift).
 //
+//   scan2print join <output folder of a build> <joined.obj>
+//       Join the positions of an earlier rebuild by their shape again.
+//
 //   scan2print cuts <mesh>
 //       What a level cut would go through at each height, to choose
 //       --cut-below-mm for an object scanned on a stand.
@@ -40,6 +43,7 @@ func usage() -> Never {
       scan2print build <project-folder> --longest-mm MM [--detail preview|reduced|medium|full|raw]
                  [--open] [--close-bottom] [--close-holes] [--bottom-skipped]
                  [--raw-units-per-mm N] [--cut-below-mm H] [--check-line-mm L]
+      scan2print join <output folder of a build> <joined.obj>
       scan2print cuts <mesh.obj|mesh.stl> [--raw-units-per-mm N]
       scan2print check <mesh.obj|mesh.stl> --longest-mm MM [-o OUTPUT-FOLDER]
                  [--close-bottom] [--close-holes] [--bottom-skipped] [--raw-units-per-mm N]
@@ -356,6 +360,23 @@ case "cuts":
         print("\(error)")
         exit(2)
     }
+
+case "join":
+    // Join the positions of an earlier rebuild by their shape, without a new rebuild.
+    let options = parseOptions(Array(arguments.dropFirst()))
+    guard options.positional.count == 2 else { print("usage: scan2print join <output folder of a build> <joined.obj>"); exit(2) }
+    do {
+        var parts: [ShapeJoin.Part] = []
+        while let table = try? String(contentsOfFile: options.positional[0] + "/rebuilt-position-\(parts.count + 1)-cameras.csv", encoding: .utf8) {
+            parts.append(.init(mesh: try OBJIO.load(path: options.positional[0] + "/rebuilt-position-\(parts.count + 1).obj"),
+                               poses: Array(CameraPose.table(table).values)))
+        }
+        let out = try ShapeJoin.join(parts)
+        print(String(format: "%d positions joined by shape: apart %.2f%% (90%%: %.2f%%) of the longest side, not seen well %.1f%%",
+                     parts.count, out.apart.middle * 100, out.apart.most * 100, out.unseen * 100))
+        try OBJIO.write(out.mesh, to: options.positional[1])
+        exit(0)
+    } catch { print("not joined: \(error)"); exit(1) }
 
 case "sheet":
     // Measure again with the scan sheet, without a new rebuild.
