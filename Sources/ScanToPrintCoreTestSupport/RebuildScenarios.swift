@@ -148,6 +148,22 @@ public enum RebuildScenarios {
         }
         check("cameras in another arrangement are refused", TwoSetRebuild.check(joined: wrong, alone: first) == nil)
 
+        // A box that stands askew on the table, with a crumb beside it.
+        var askew = SyntheticMeshes.closedBox()
+        let n = askew.vertices.count
+        askew.vertices += [Vec3(0.2, 0.2, 0), Vec3(0.201, 0.2, 0), Vec3(0.2, 0.201, 0)]
+        askew.triangles.append(IndexTriangle(n, n + 1, n + 2))
+        let c = cos(0.6), s = sin(0.6)
+        askew.vertices = askew.vertices.map { Vec3(c * $0.x - s * $0.y, s * $0.x + c * $0.y, $0.z) }
+        let aslant = MeshChecker.check(askew, longestMM: 60).longestSideMeasuredMM ?? 0
+        askew.squareUp()
+        let straight = MeshChecker.check(askew, longestMM: 60).longestSideMeasuredMM ?? 0
+        check("a box that stands askew is measured along its side", aslant > 70 && abs(straight - 60) < 0.01)
+        var ball = SyntheticMeshes.closedSphere(radius: 1, segments: 120)
+        let before = ball.vertices
+        ball.squareUp()
+        check("a round thing is not turned", ball.vertices == before)
+
         let up = Vec3(0, 0, 1), down = Vec3(0, 0.1, -1)
         check("half of one circle upside down is seen", TwoSetRebuild.misplaced((0..<28).map { $0 % 2 == 0 ? up : down }))
         check("a few odd pictures are no reason to refuse", !TwoSetRebuild.misplaced((0..<28).map { $0 == 9 || $0 == 20 ? down : up }))

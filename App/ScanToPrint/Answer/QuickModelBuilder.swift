@@ -68,7 +68,9 @@ enum QuickModelBuilder {
         defer { try? FileManager.default.removeItem(at: tempOBJ) }
         let asset = MDLAsset(url: project.quickModelURL)
         try asset.export(to: tempOBJ)
-        let mesh = try OBJIO.load(path: tempOBJ.path)
+        var mesh = try OBJIO.load(path: tempOBJ.path)
+        mesh.convertYUpToZUp()      // or the bottom would be called the back
+        mesh.squareUp()
         return MeshChecker.check(mesh, longestMM: enteredLongestMM)
         #endif
     }

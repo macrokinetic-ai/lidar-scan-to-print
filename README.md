@@ -281,6 +281,10 @@ swift run scan2print pair     # shows the 6-digit code, waits for the phone
 swift run scan2print serve    # receives projects from paired phones
 ```
 
+`--longest-mm` is the longest side of the smallest upright box the object fits
+in, whatever way it stood on the table (for the test pony 85.4 mm, not the
+82.1 mm along its body). The report gives all three sizes: check one more.
+
 ### An object that was laid down between circles
 
 Apple's engine places pictures by whatever has most marks. On a plain object

@@ -2713,6 +2713,23 @@
         }
       }
     },
+    "The model is %1$.0f × %2$.0f × %3$.0f mm. Check one more side with a ruler before you print." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model is %1$.0f × %2$.0f × %3$.0f mm. Check one more side with a ruler before you print."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型大小是 %1$.0f × %2$.0f × %3$.0f 毫米。列印前請用尺多核對一邊。"
+          }
+        }
+      }
+    },
     "The model passed every check on the Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2828,23 +2845,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "相片接不起來：物件每一面都太相似。請在每一面貼上小塊紙膠帶，用筆畫上不同的記號，然後再掃描。"
-          }
-        }
-      }
-    },
-    "The print gets exactly this size." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The print gets exactly this size."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列印出來就是這個大小。"
           }
         }
       }
@@ -3112,6 +3112,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "這樣掃描就到此為止，列印出來的底部有一部分只是推測。"
+          }
+        }
+      }
+    },
+    "Think of the smallest box it fits in, standing up, and measure that box's longest side. The print gets exactly this size." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Think of the smallest box it fits in, standing up, and measure that box's longest side. The print gets exactly this size."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "想像物件直立時剛好放得進的最小盒子，量度那個盒子最長的一邊。列印出來就是這個大小。"
           }
         }
       }

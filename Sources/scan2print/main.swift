@@ -177,7 +177,7 @@ func rebuildAndCheck(imagesDir: String, longestMM: Double, options: CommonOption
     }
     return checkAndWrite(mesh: built.mesh, longestMM: longestMM, options: options,
                          outputDir: outputDir, coverage: coverage, notes: built.notes,
-                         sheet: built.sheet.first, fromPhone: built.fromPhone, trouble: built.trouble)
+                         sheet: built.sheet.first, fromPhone: built.fromPhone, trouble: built.trouble, squareUp: true)
 }
 
 /// Runs the shared check on a loaded mesh and writes STL + 3MF + report.json
@@ -186,7 +186,7 @@ func rebuildAndCheck(imagesDir: String, longestMM: Double, options: CommonOption
 func checkAndWrite(mesh: Mesh, longestMM: Double, options: CommonOptions, outputDir: String,
                    coverage: CoverageCheck.Report? = nil, notes: [String] = [],
                    sheet: ScanSheet.Reading? = nil, fromPhone: Bool = false,
-                   trouble: (text: String, certain: Bool)? = nil) -> Int32 {
+                   trouble: (text: String, certain: Bool)? = nil, squareUp: Bool = false) -> Int32 {
     var checkOptions = MeshChecker.Options()
     checkOptions.rawUnitsPerMM = options.rawUnitsPerMM
     checkOptions.closeBottom = options.closeBottom
@@ -205,6 +205,7 @@ func checkAndWrite(mesh: Mesh, longestMM: Double, options: CommonOptions, output
             return 2
         }
     }
+    if squareUp { mesh.squareUp() }     // after the cut: the stand is no side of it
     var report = MeshChecker.check(mesh, longestMM: longestMM, options: checkOptions)
     // Fails the report when a side was never seen: no STL from guessed geometry.
     report.apply(coverage: coverage, bottomSkippedOnPurpose: options.bottomSkipped)

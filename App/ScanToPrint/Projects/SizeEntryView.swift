@@ -27,7 +27,7 @@ struct SizeEntryView: View {
                     .onSubmit(saveValue)
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(t("The print gets exactly this size."))
+                    Text(t("Think of the smallest box it fits in, standing up, and measure that box's longest side. The print gets exactly this size."))
                     if let number, number < 25 || number > 500 {
                         // Typed in centimetres, or a slipped decimal point.
                         Text(number < 25 ? t("%.1f mm is very small. 1 cm is 10 mm.", number)

@@ -62,6 +62,9 @@ struct PrintView: View {
                         .font(model.skin.font(.headline))
                         .foregroundStyle(report.status == .pass ? AnyShapeStyle(.tint) : AnyShapeStyle(LoadedSkin.openEdgeRed))
                     Text(t(report.advice.rawValue))
+                    if report.status == .pass, let size = report.dimensionsMM {
+                        Text(t("The model is %1$.0f × %2$.0f × %3$.0f mm. Check one more side with a ruler before you print.", size.x, size.y, size.z))
+                    }
                     DisclosureGroup(t("Details (in English)")) {
                         Text(report.formatted()).font(.caption2.monospaced()).textSelection(.enabled)
                     }
