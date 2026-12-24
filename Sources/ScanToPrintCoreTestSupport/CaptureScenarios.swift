@@ -345,6 +345,7 @@ public enum CaptureScenarios {
             ScanHint.shouldTakePicture(signals: s, progress: p, azimuthDeg: az, elevationDeg: el, secondsSincePicture: since)
         }
         check("own shutter at a missing part", shoot())
+        check("own shutter although close or not detected", shoot(.init(tooClose: true)) && shoot(.init(notDetected: true)))
         check("no own shutter: done part, bad picture, wrong height, too soon, no motion data",
               !shoot(az: 90) && !shoot(.init(tooFast: true)) && !shoot(el: 80) && !shoot(since: 1) && !shoot(az: nil))
         return results

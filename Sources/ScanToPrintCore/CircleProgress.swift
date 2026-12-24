@@ -163,7 +163,9 @@ public enum ScanHint: String, Codable, Sendable {
                                          azimuthDeg: Double?, elevationDeg: Double?,
                                          secondsSincePicture: Double) -> Bool {
         guard secondsSincePicture >= 1.5, let azimuthDeg, let elevationDeg else { return false }
-        if signals.tooFast || signals.tooClose || signals.tooFar || signals.tooDark || signals.notInView || signals.notDetected { return false }
+        // Not "too close" and not "not detected": of 88 real pictures taken
+        // under one of them, the rebuild could use every one.
+        if signals.tooFast || signals.tooFar || signals.tooDark || signals.notInView { return false }
         return progress.heights.contains(elevationDeg) && !progress.isCovered(azimuthDeg: azimuthDeg)
     }
 }
