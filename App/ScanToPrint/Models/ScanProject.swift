@@ -10,6 +10,7 @@ import ScanToPrintCore
 ///
 ///   Images/            every photo (+ depth/gravity files Object Capture saves)
 ///   Sessions/          one new folder per capture session (CaptureFolders)
+///   Logs/              what happened during each scan (ScanLog), stays here
 ///   quick.usdz         the quick on-phone model (.reduced), when built
 ///   state.json         everything below
 @Observable
@@ -17,7 +18,12 @@ final class ScanProject: Identifiable, Codable {
     let id: UUID
     var name: String
     var createdAt: Date
-    var passesCompleted: Int = 0
+    /// Circles that were really completed, one by one: an unfinished circle
+    /// never counts, also when a later one was finished.
+    var completedCircles: Set<ScanPass> = []
+    var passesCompleted: Int { completedCircles.count }
+    /// The best estimate per circle (0-100), for the answer screen.
+    var circlePercents: [Int: Int] = [:]
     var bottomSkippedOnPurpose: Bool = false
     /// The longest side of the real object in mm, typed by the person,
     /// measured with a ruler or caliper. nil until typed.
@@ -37,7 +43,7 @@ final class ScanProject: Identifiable, Codable {
     var isSyntheticTestData: Bool = false
 
     enum CodingKeys: String, CodingKey {
-        case id, name, createdAt, passesCompleted, bottomSkippedOnPurpose
+        case id, name, createdAt, passesCompleted, completedCircles, circlePercents, bottomSkippedOnPurpose
         case enteredLongestMM, scannedLongestMM, captureStats, coverage, lastAnswer, isSyntheticTestData
     }
 
@@ -54,7 +60,9 @@ final class ScanProject: Identifiable, Codable {
         id = try c.decode(UUID.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
-        passesCompleted = try c.decodeIfPresent(Int.self, forKey: .passesCompleted) ?? 0
+        completedCircles = try c.decodeIfPresent(Set<ScanPass>.self, forKey: .completedCircles)
+            ?? ScanPass.fromOldCount(c.decodeIfPresent(Int.self, forKey: .passesCompleted) ?? 0)
+        circlePercents = try c.decodeIfPresent([Int: Int].self, forKey: .circlePercents) ?? [:]
         bottomSkippedOnPurpose = try c.decodeIfPresent(Bool.self, forKey: .bottomSkippedOnPurpose) ?? false
         enteredLongestMM = try c.decodeIfPresent(Double.self, forKey: .enteredLongestMM)
         scannedLongestMM = try c.decodeIfPresent(Double.self, forKey: .scannedLongestMM)
@@ -70,6 +78,8 @@ final class ScanProject: Identifiable, Codable {
         try c.encode(name, forKey: .name)
         try c.encode(createdAt, forKey: .createdAt)
         try c.encode(passesCompleted, forKey: .passesCompleted)
+        try c.encode(completedCircles, forKey: .completedCircles)
+        try c.encode(circlePercents, forKey: .circlePercents)
         try c.encode(bottomSkippedOnPurpose, forKey: .bottomSkippedOnPurpose)
         try c.encodeIfPresent(enteredLongestMM, forKey: .enteredLongestMM)
         try c.encodeIfPresent(scannedLongestMM, forKey: .scannedLongestMM)

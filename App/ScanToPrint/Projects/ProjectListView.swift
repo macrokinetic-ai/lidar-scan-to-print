@@ -7,17 +7,18 @@ struct ProjectListView: View {
     @Environment(AppModel.self) private var model
     @State private var showingNew = false
     @State private var newName = ""
+    @State private var startedProject: ScanProject?
 
     var body: some View {
         NavigationStack {
             Group {
                 if model.projects.isEmpty {
                     ContentUnavailableView {
-                        Label("No scans yet", systemImage: "cube.transparent")
+                        Label(t("No scans yet"), systemImage: "cube.transparent")
                     } description: {
-                        Text("Scan a thing, hear honestly if it is enough to print, print it.")
+                        Text(t("Scan a thing, see if it is enough to print, then print it."))
                     } actions: {
-                        BigButton("New scan") { showingNew = true }
+                        BigButton(t("New scan")) { showingNew = true }
                     }
                 } else {
                     List {
@@ -34,31 +35,43 @@ struct ProjectListView: View {
                     }
                 }
             }
-            .navigationTitle("Scan to Print")
+            .navigationTitle(t("Scan to Print"))
+            // A new scan goes straight on to its first step.
+            .navigationDestination(isPresented: Binding(
+                get: { startedProject != nil }, set: { if !$0 { startedProject = nil } })) {
+                if let startedProject { ScanFlowView(project: startedProject) }
+            }
             .background(model.skin.backgroundColor)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { showingNew = true } label: { Image(systemName: "plus") }
                 }
                 ToolbarItem(placement: .secondaryAction) {
-                    NavigationLink("Skins") { SkinPickerView() }
+                    NavigationLink(t("Skins")) { SkinPickerView() }
                 }
                 ToolbarItem(placement: .secondaryAction) {
-                    NavigationLink("Mac helper") { MacPairingView() }
+                    NavigationLink(t("Mac helper")) { MacPairingView() }
+                }
+                ToolbarItem(placement: .secondaryAction) {
+                    NavigationLink(t("How to scan")) { GuideView() }
+                }
+                ToolbarItem(placement: .secondaryAction) {
+                    NavigationLink(t("Language")) { LanguageView() }
                 }
             }
-            .alert("New scan", isPresented: $showingNew) {
-                TextField("Name (what is it?)", text: $newName)
-                Button("Create") {
-                    let project = ScanProject(name: newName.isEmpty ? "Scan" : newName)
+            .alert(t("New scan"), isPresented: $showingNew) {
+                TextField(t("Name (what is it?)"), text: $newName)
+                Button(t("Create")) {
+                    let project = ScanProject(name: newName.isEmpty ? t("Scan") : newName)
                     model.addProject(project)
                     newName = ""
+                    startedProject = project
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(t("Cancel"), role: .cancel) {}
             }
             .overlay(alignment: .bottom) {
                 if !model.skin.refusedReasons.isEmpty {
-                    Text("Skin refused (back on A): " + model.skin.refusedReasons.joined(separator: "; "))
+                    Text(t("This skin cannot be used, so skin A is shown. (%@)", model.skin.refusedReasons.joined(separator: "; ")))
                         .font(.caption)
                         .padding(8)
                         .background(.thinMaterial, in: Capsule())
@@ -73,8 +86,8 @@ struct ProjectListView: View {
         HStack {
             VStack(alignment: .leading) {
                 Text(project.name).font(model.skin.font(.headline))
-                Text("\(project.imageCount) pictures" +
-                     (project.isSyntheticTestData ? " - synthetic test set" : ""))
+                Text(project.isSyntheticTestData ? t("%lld test pictures, not a real scan", project.imageCount)
+                     : t("%lld pictures", project.imageCount))
                     .font(model.skin.font(.caption))
                     .foregroundStyle(.secondary)
             }
@@ -95,27 +108,25 @@ struct ProjectDetailView: View {
     var body: some View {
         List {
             Section {
-                NavigationLink { ScanCaptureView(project: project) } label: {
-                    Label(project.imageCount == 0 ? "Scan (3 passes)" : "Continue the scan",
+                NavigationLink { ScanFlowView(project: project) } label: {
+                    Label(project.imageCount == 0 ? t("Start the scan") : t("Continue the scan"),
                           systemImage: "camera.viewfinder")
                 }
                 NavigationLink { SizeEntryView(project: project) } label: {
-                    Label(project.enteredLongestMM.map { String(format: "Size: %.1f mm", $0) } ?? "Size (type the longest side)",
+                    Label(project.enteredLongestMM.map { t("Size: %.1f mm", $0) } ?? t("Size (type the longest side)"),
                           systemImage: "ruler")
                 }
                 NavigationLink { AnswerView(project: project) } label: {
-                    Label("Enough to print?", systemImage: "checkmark.seal")
+                    Label(t("Enough to print?"), systemImage: "checkmark.seal")
                 }
             }
             Section {
                 NavigationLink { PrintView(project: project) } label: {
-                    Label("Print", systemImage: "printer")
+                    Label(t("Print"), systemImage: "printer")
                         .font(model.skin.font(.headline))
                 }
             } footer: {
-                Text("Print sends the project to the Mac helper for the fine rebuild, " +
-                     "then the model opens in Bambu Studio there. Nothing ever goes to " +
-                     "the printer without you pressing Print in Bambu Studio yourself.")
+                Text(t("Your Mac builds the fine model and opens it in Bambu Studio. Nothing goes to the printer until you press Print there yourself."))
             }
         }
         .navigationTitle(project.name)

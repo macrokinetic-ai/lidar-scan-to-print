@@ -24,9 +24,7 @@ struct SkinPickerView: View {
                             }
                     }
                 }
-                Text("A skin is one JSON file in Skins/, no code. A skin with text or " +
-                     "button contrast under 4.5:1, or a missing value, is refused and " +
-                     "the app falls back to A.")
+                Text(t("Tap a skin to use it. A skin that is hard to read is refused, and skin A is shown."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding()
@@ -34,7 +32,7 @@ struct SkinPickerView: View {
             .padding()
         }
         .background(model.skin.backgroundColor)
-        .navigationTitle("Skins")
+        .navigationTitle(t("Skins"))
     }
 }
 
@@ -48,7 +46,7 @@ struct SkinPreviewCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(loaded.skin.name)
+                Text(verbatim: loaded.skin.name)
                     .font(.headline)
                     .foregroundStyle(loaded.textColor)
                 Spacer()
@@ -68,13 +66,13 @@ struct SkinPreviewCard: View {
                         .font(.title)
                         .foregroundStyle(loaded.textColor.opacity(0.6)))
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Enough to print")
+                    Text(t("Enough to print"))
                         .font(.subheadline.bold())
                         .foregroundStyle(loaded.textColor)
-                    Text("82 usable pictures - no open edges")
+                    Text(t("%lld usable pictures", 82))
                         .font(.caption2)
                         .foregroundStyle(loaded.textColor.opacity(0.7))
-                    Text("Print")
+                    Text(t("Print"))
                         .font(.caption.bold())
                         .padding(.horizontal, 14).padding(.vertical, 6)
                         .background(loaded.accentColor, in: Capsule())
@@ -83,7 +81,7 @@ struct SkinPreviewCard: View {
                 Spacer()
             }
             if !loaded.refusedReasons.isEmpty {
-                Text("Refused, showing A instead: " + loaded.refusedReasons.joined(separator: "; "))
+                Text(t("This skin cannot be used, so skin A is shown. (%@)", loaded.refusedReasons.joined(separator: "; ")))
                     .font(.caption2)
                     .foregroundStyle(LoadedSkin.closedByToolAmber)
             }

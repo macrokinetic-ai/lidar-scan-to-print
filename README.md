@@ -5,7 +5,7 @@ print, **in real millimetres**, and tells you plainly whether the mesh is
 printable. If it is not, you get no STL and a report that says why.
 
 > **This branch (`app-v1`) adds the Scan to Print system around that script:**
-> an iPhone/iPad scanning app (source only, not yet compiled - `App/`), a Mac
+> an iPhone/iPad scanning app (`App/`, English and Traditional Chinese), a Mac
 > helper that rebuilds photos into a checked, scaled 3MF + STL with Apple's
 > PhotogrammetrySession (`scan2print`, works with Command Line Tools alone,
 > no Xcode), a shared Swift mesh-check engine with the same rules as the

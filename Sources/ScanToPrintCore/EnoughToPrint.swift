@@ -54,6 +54,11 @@ public enum EnoughToPrint {
         public var measured: Double
         public var threshold: Double
         public var reason: String
+
+        public init(name: String, passed: Bool, measured: Double, threshold: Double, reason: String) {
+            self.name = name; self.passed = passed; self.measured = measured
+            self.threshold = threshold; self.reason = reason
+        }
     }
 
     public struct Answer: Codable, Sendable {

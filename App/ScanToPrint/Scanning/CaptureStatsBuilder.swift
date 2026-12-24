@@ -39,7 +39,7 @@ enum CaptureStatsBuilder {
             usableImageCount: usableTotal,
             blurredShare: Double(blurred) / Double(denominator),
             lowLightShare: Double(dark) / Double(denominator),
-            bottomCaptured: project.passesCompleted >= 3 && !project.bottomSkippedOnPurpose,
+            bottomCaptured: project.completedCircles.contains(.flipped) && !project.bottomSkippedOnPurpose,
             bottomSkippedOnPurpose: project.bottomSkippedOnPurpose,
             // From the synthetic manifest when there is one. On a real
             // scan the phone does not know each picture's angle; the Mac

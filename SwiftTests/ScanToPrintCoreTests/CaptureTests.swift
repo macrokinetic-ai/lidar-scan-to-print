@@ -19,4 +19,28 @@ final class CaptureTests: XCTestCase {
     func testPassOrderForNewAndContinuedScans() {
         for result in CaptureScenarios.passes() { XCTAssertTrue(result.passed, result.name) }
     }
+
+    func testCircleProgress() {
+        for result in CaptureScenarios.circle() { XCTAssertTrue(result.passed, result.name) }
+    }
+
+    func testOneHintAtATime() {
+        for result in CaptureScenarios.hints() { XCTAssertTrue(result.passed, result.name) }
+    }
+
+    func testHintsDoNotFlicker() {
+        for result in CaptureScenarios.steadyHints() { XCTAssertTrue(result.passed, result.name) }
+    }
+
+    func testReallyDarkOrOnlyAShadow() {
+        for result in CaptureScenarios.light() { XCTAssertTrue(result.passed, result.name) }
+    }
+
+    func testScanLog() throws {
+        for result in try CaptureScenarios.log() { XCTAssertTrue(result.passed, result.name) }
+    }
+
+    func testChineseText() {
+        for result in TextScenarios.all() { XCTAssertTrue(result.passed, result.name) }
+    }
 }

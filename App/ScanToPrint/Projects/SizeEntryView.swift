@@ -9,41 +9,51 @@ import SwiftUI
 struct SizeEntryView: View {
     @Environment(AppModel.self) private var model
     let project: ScanProject
+    /// Set when this is a step on the way to the scan.
+    var onNext: (() -> Void)?
     @State private var text: String = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         Form {
             Section {
-                Text("Measure the LONGEST side of the real thing with a ruler or caliper, in millimetres.")
+                Text(t("Measure the longest side of the real thing with a ruler, in millimetres."))
                     .font(model.skin.font())
-                TextField("Longest side (mm)", text: $text)
+                TextField(t("Longest side (mm)"), text: $text)
                     .keyboardType(.decimalPad)
                     .focused($focused)
                     .font(model.skin.font(.title))
                     .onSubmit(saveValue)
             } footer: {
-                Text("The printed size comes from this number, never from the sensor alone. " +
-                     "A museum test got 0.2-0.5 mm error scaling this way, against 1.5-1.9 mm without.")
+                Text(t("The print gets exactly this size."))
             }
 
-            if let entered = project.enteredLongestMM {
-                Section("Against the scan") {
-                    LabeledContent("You measured", value: String(format: "%.1f mm", entered))
+            if onNext == nil, let entered = project.enteredLongestMM {
+                Section(t("Compared with the scan")) {
+                    LabeledContent(t("You measured"), value: t("%.1f mm", entered))
                     if let scanned = project.scannedLongestMM {
-                        LabeledContent("The scan thinks", value: String(format: "%.1f mm", scanned))
-                        LabeledContent("Difference", value: String(format: "%+.1f mm", scanned - entered))
+                        LabeledContent(t("The scan says"), value: t("%.1f mm", scanned))
+                        LabeledContent(t("Difference"), value: t("%+.1f mm", scanned - entered))
                     } else {
-                        Text("Build the quick model (Answer screen) to see what the scan thinks.")
+                        Text(t("Build the quick model on the answer screen to see the size of the scan."))
                             .font(model.skin.font(.caption))
                     }
                 }
             }
         }
-        .navigationTitle("Size")
+        .safeAreaInset(edge: .bottom) {
+            if let onNext {
+                VStack(spacing: 4) {
+                    BigButton(t("Next")) { saveValue(); onNext() }.disabled(number == nil)
+                    Button(t("Measure later"), action: onNext).frame(minHeight: 44)
+                }
+                .padding(.top, 8).frame(maxWidth: .infinity).background(.bar)
+            }
+        }
+        .navigationTitle(t("Size"))
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save", action: saveValue).disabled(Double(text) == nil)
+                if onNext == nil { Button(t("Save"), action: saveValue).disabled(number == nil) }
             }
         }
         .onAppear {
@@ -52,8 +62,13 @@ struct SizeEntryView: View {
         }
     }
 
+    /// Some keyboards type a comma for the decimal point.
+    private var number: Double? {
+        Double(text.replacingOccurrences(of: ",", with: ".")).flatMap { $0 > 0 ? $0 : nil }
+    }
+
     private func saveValue() {
-        guard let value = Double(text), value > 0 else { return }
+        guard let value = number else { return }
         project.enteredLongestMM = value
         project.save()
         focused = false

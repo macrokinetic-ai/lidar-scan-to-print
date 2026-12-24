@@ -15,8 +15,8 @@ import ScanToPrintCore
 /// `make sim-sets` (copies them into the app's Documents via simctl).
 struct SimulatorCaptureView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     let project: ScanProject
+    let onFinished: () -> Void
 
     @State private var availableSets: [URL] = []
     @State private var copying = false
@@ -97,7 +97,7 @@ struct SimulatorCaptureView: View {
                     // bad sets fail from the manifest's own camera angles
                     // (coverage), not from a name-based special case.
                     let setName = setURL.lastPathComponent
-                    project.passesCompleted = 3
+                    project.completedCircles = [.around, .higher, .flipped]
                     project.bottomSkippedOnPurpose = false
                     project.captureStats = CaptureStatsBuilder.stats(for: project)
                     project.coverage = CaptureStatsBuilder.manifestCoverage(for: project)
@@ -110,7 +110,7 @@ struct SimulatorCaptureView: View {
                                                               mesh: nil)
                     project.save()
                     copying = false
-                    dismiss()
+                    onFinished()
                 }
             } catch {
                 await MainActor.run {

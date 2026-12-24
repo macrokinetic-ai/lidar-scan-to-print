@@ -9,6 +9,8 @@ import ScanToPrintCore
 struct AnswerView: View {
     @Environment(AppModel.self) private var model
     let project: ScanProject
+    /// Set inside the scan flow: go back to the camera, in the same path.
+    var onScanAgain: (() -> Void)?
 
     @State private var building = false
     @State private var buildError: String?
@@ -26,7 +28,7 @@ struct AnswerView: View {
         ScrollView {
             VStack(spacing: 20) {
                 if project.isSyntheticTestData {
-                    Label("Synthetic test pictures - proves the pipeline, not a real scan",
+                    Label(t("Test pictures made on a computer, not a real scan"),
                           systemImage: "testtube.2")
                         .font(model.skin.font(.caption))
                         .padding(8)
@@ -37,11 +39,9 @@ struct AnswerView: View {
                 if let answer {
                     verdict(answer)
                     checkList(answer)
-                    if !answer.enough, !answer.missingSides.isEmpty {
-                        rescanHint(answer)
-                    }
+                    if rescanIsTheMainAction { rescanHint(answer) }
                 } else {
-                    Text("Scan first - the answer comes from the scan, not from a guess.")
+                    Text(t("Scan first. The answer comes from the scan."))
                         .font(model.skin.font())
                 }
 
@@ -66,18 +66,18 @@ struct AnswerView: View {
                 Image(systemName: answer.enough ? "checkmark.seal.fill" : "xmark.seal.fill")
                     .font(.system(size: 44))
                     .foregroundStyle(answer.enough ? model.skin.accentColor : LoadedSkin.openEdgeRed)
-                Text(answer.enough ? "Enough to print" : "Not yet")
+                Text(answer.enough ? t("Enough to print") : t("Not yet"))
                     .font(model.skin.font(.largeTitle))
                     .foregroundStyle(model.skin.textColor)
             }
             if project.captureStats?.bottomSkippedOnPurpose == true {
-                Text("The bottom was not scanned")
+                Text(t("The bottom was not scanned"))
                     .multilineTextAlignment(.center)
                     .font(model.skin.font(.headline))
                     .foregroundStyle(model.skin.textColor)
             }
             if meshReport == nil {
-                Text("(from the capture alone - the quick model refines this)")
+                Text(t("Judged from the pictures. The quick model checks the shape too."))
                     .font(model.skin.font(.caption))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -91,13 +91,15 @@ struct AnswerView: View {
     private func checkList(_ answer: EnoughToPrint.Answer) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(answer.checks, id: \.name) { check in
+                let shown = ShownCheck(check, in: answer)
                 HStack(alignment: .firstTextBaseline) {
                     Image(systemName: check.passed ? "checkmark.circle.fill" : "xmark.circle.fill")
                         .foregroundStyle(check.passed ? model.skin.accentColor : LoadedSkin.openEdgeRed)
                     VStack(alignment: .leading) {
-                        Text(check.name).font(model.skin.font(.headline))
-                        Text(check.reason).font(model.skin.font(.caption))
+                        Text(shown.name).font(model.skin.font(.headline))
+                        Text(shown.reason).font(model.skin.font(.caption))
                             .foregroundStyle(.secondary)
+                        if check.name == "scan passes" { circles }
                     }
                 }
             }
@@ -105,9 +107,7 @@ struct AnswerView: View {
                 HStack {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(LoadedSkin.closedByToolAmber)
-                    Text("Closed by the app (amber): " +
-                         report.closedPlaces.map { "\($0.side) (\($0.addedFaceCount) faces)" }
-                             .joined(separator: ", "))
+                    Text(t("Closed by the app, not scanned: %@", shownSides(report.closedPlaces.map(\.side))))
                         .font(model.skin.font(.caption))
                 }
             }
@@ -118,55 +118,69 @@ struct AnswerView: View {
                     in: RoundedRectangle(cornerRadius: model.skin.cornerRadius))
     }
 
+    /// Our own estimate per circle; a circle Apple's dial confirmed is done
+    /// whatever the estimate says.
+    @ViewBuilder
+    private var circles: some View {
+        if !project.isSyntheticTestData, !project.circlePercents.isEmpty {
+            ForEach([ScanPass.around, .higher, .flipped], id: \.rawValue) { pass in
+                let percent = project.circlePercents[pass.rawValue] ?? 0
+                Text(project.completedCircles.contains(pass) ? t("Circle %lld: done", pass.rawValue)
+                     : t("Circle %1$lld: about %2$lld%%", pass.rawValue, percent))
+                    .font(model.skin.font(.caption))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     @ViewBuilder
     private func rescanHint(_ answer: EnoughToPrint.Answer) -> some View {
         VStack(spacing: 12) {
-            Text("Missing: \(answer.missingSides.joined(separator: ", ")). " +
-                 "Scan that side again - everything already captured is kept.")
+            Text(answer.missingSides.isEmpty
+                 ? t("Go on with the scan. The pictures you have are kept.")
+                 : t("Missing: %@. Scan that part again. The pictures you have are kept.", shownSides(answer.missingSides)))
                 .font(model.skin.font())
                 .multilineTextAlignment(.center)
-            NavigationLink {
-                ScanCaptureView(project: project)
-            } label: {
-                Text("Continue the scan")
-                    .font(model.skin.font(.headline))
-                    .frame(maxWidth: 420)
-                    .padding()
-                    .background(model.skin.accentColor,
-                                in: RoundedRectangle(cornerRadius: model.skin.cornerRadius))
-                    .foregroundStyle(model.skin.accentTextColor)
+            if let onScanAgain {
+                BigButton(t("Continue the scan"), action: onScanAgain)
+            } else {
+                NavigationLink { ScanFlowView(project: project) } label: { BigLabel(title: t("Continue the scan")) }
             }
         }
     }
 
     /// ONE main button per screen (the design's rule): when the scan still
-    /// misses a side, "Continue the scan" is the main button and the quick
+    /// misses something, "Continue the scan" is the main button and the quick
     /// model is a quiet text action; otherwise the quick model is the main
     /// button.
     private var rescanIsTheMainAction: Bool {
-        if let answer, !answer.enough, !answer.missingSides.isEmpty { return true }
-        return false
+        guard let answer, !answer.enough else { return false }
+        // Before the quick model every check is about the pictures.
+        return meshReport == nil || !answer.missingSides.isEmpty
     }
 
     @ViewBuilder
     private var quickModelSection: some View {
         VStack(spacing: 12) {
             if building {
-                ProgressView("Building the quick model on this device...")
+                ProgressView(t("Building the quick model..."))
             } else if meshReport == nil {
                 if rescanIsTheMainAction {
-                    Button("Build the quick model anyway") { buildQuickModel() }
+                    Button(t("Build the quick model anyway")) { buildQuickModel() }
                         .font(model.skin.font(.caption))
                         .foregroundStyle(model.skin.accentColor)
                 } else {
-                    BigButton("Build the quick model (checks the mesh)") { buildQuickModel() }
+                    BigButton(t("Build the quick model")) { buildQuickModel() }
                 }
                 if !QuickModelBuilder.isSupported {
-                    Text(QuickModelBuilder.QuickModelError.notSupported.description)
+                    Text(t("This device cannot build the model itself. Your Mac can: use Print."))
                         .font(model.skin.font(.caption))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
+            }
+            if let answer, answer.enough, meshReport != nil {
+                NavigationLink { PrintView(project: project) } label: { BigLabel(title: t("Print")) }
             }
             if let buildError {
                 Text(buildError)
@@ -178,7 +192,7 @@ struct AnswerView: View {
 
     private func buildQuickModel() {
         guard let longest = project.enteredLongestMM else {
-            buildError = "Type the longest side first (Size) - the model is scaled by it."
+            buildError = t("Type the longest side first, under Size.")
             return
         }
         building = true
@@ -196,7 +210,7 @@ struct AnswerView: View {
                 }
                 project.save()
             } catch {
-                buildError = "\(error)"
+                buildError = t("The quick model did not work. (%@)", "\(error)")
             }
             building = false
         }

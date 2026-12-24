@@ -155,27 +155,200 @@ public enum CaptureScenarios {
     public static func passes() -> [Result] {
         var results: [Result] = []
         func check(_ name: String, _ passed: Bool) { results.append((name, passed)) }
-        func first(_ done: Int, skipped: Bool = false) -> ScanPass {
-            .first(passesCompleted: done, bottomSkippedOnPurpose: skipped)
+        func first(_ done: Set<ScanPass>, skipped: Bool = false) -> ScanPass {
+            .first(done: done, bottomSkippedOnPurpose: skipped)
         }
-        check("a new scan starts at pass 1", first(0) == .around)
-        check("a continued scan starts at the missing pass", first(1) == .higher && first(2) == .flipped)
-        check("a complete scan gets one extra ring", first(3) == .extra)
-        check("an object that cannot be turned is not asked to turn first", first(2, skipped: true) == .extra)
-        for done in 0...3 {
-            for pass in [ScanPass.around, .higher, .flipped, .extra] {
-                check("pass \(pass) never lowers \(done) done", pass.passesCompleted(before: done) >= done)
+        func next(_ pass: ScanPass, _ done: Set<ScanPass>, skipped: Bool = false) -> ScanPass? {
+            pass.next(done: done, bottomSkippedOnPurpose: skipped)
+        }
+        check("a new scan starts at circle 1", first([]) == .around)
+        check("a continued scan starts at the missing circle",
+              first([.around]) == .higher && first([.around, .higher]) == .flipped)
+        check("a circle left unfinished in the middle is asked for first",
+              first([.higher, .flipped]) == .around && first([.around, .flipped]) == .higher)
+        check("a complete scan gets one extra circle", first([.around, .higher, .flipped]) == .extra)
+        check("an object that cannot be turned is not asked to turn first",
+              first([.around, .higher], skipped: true) == .extra)
+        check("a full scan is around, higher, flipped, finish",
+              next(.around, [.around]) == .higher && next(.higher, [.around, .higher]) == .flipped
+              && next(.flipped, [.around, .higher, .flipped]) == nil)
+        check("moving on from an unfinished circle still goes forward",
+              next(.around, []) == .higher && next(.higher, []) == .flipped && next(.flipped, []) == nil)
+        check("a circle already done is not asked for again",
+              next(.around, [.around, .higher]) == .flipped && next(.around, [.around, .higher, .flipped]) == nil)
+        check("a skipped bottom finishes after circle 2", next(.higher, [.around, .higher], skipped: true) == nil)
+        check("an extra circle in a complete scan finishes", next(.extra, [.around, .higher, .flipped]) == nil)
+        check("an extra circle without the bottom offers the flip", next(.extra, [.around, .higher]) == .flipped)
+        check("old projects keep their count", ScanPass.fromOldCount(0).isEmpty
+              && ScanPass.fromOldCount(2) == [.around, .higher] && ScanPass.fromOldCount(3).count == 3)
+        return results
+    }
+
+    /// The first real scan (Benny's Test001, 24 Dec 2026), session 2: where
+    /// the 35 pictures were taken, solved on the Mac. Angles only.
+    static let realScan: [(azimuth: Double, elevation: Double)] = Array(zip(
+        [94, 83, 71, 59, 47, 35, 23, 12, 4, 5, 6, 32, 95, 113, 109, 340, 322, 324, 320, 320, 308, 294, 281,
+         268, 256, 241, 227, 202, 179, 160, 147, 135, 131, 104, 112],
+        [25, 27, 30, 32, 32, 31, 30, 37, 49, 59, 70, 80, 80, 71, 61, 76, 67, 56, 46, 36, 34, 33, 34,
+         32, 35, 38, 39, 43, 39, 34, 32, 29, 14, 30, 38])).map { (Double($0.0), Double($0.1)) }
+
+    public static func circle() -> [Result] {
+        var results: [Result] = []
+        func check(_ name: String, _ passed: Bool) { results.append((name, passed)) }
+        func ring(_ step: Double, height: Double = 30, from: Double = 0, to: Double = 360) -> CircleProgress {
+            var p = CircleProgress(pass: .around)
+            for a in stride(from: from, to: to, by: step) { p.addPicture(azimuthDeg: a, elevationDeg: height) }
+            return p
+        }
+        check("nothing photographed = 0%", CircleProgress(pass: .around).percent == 0)
+        check("a picture every 15 degrees = 100%", ring(15).percent == 100 && ring(15).isComplete)
+        check("half a circle is about half", (50...58).contains(ring(15, to: 180).percent))
+        check("the same spot again adds nothing", ring(0.05, to: 1).percent == ring(2, to: 1).percent)
+        check("a wrong height does not count", ring(15, height: 70).percent == 0 && ring(15, height: -20).percent == 0)
+        check("angles below 0 and over 360 are the same circle",
+              ring(15, from: -360, to: 0).isComplete && ring(15, from: 720, to: 1080).isComplete)
+
+        // A finished circle must satisfy the print check's own bar (60).
+        var worst = 0.0
+        var seed: UInt64 = 7
+        for _ in 0..<200 {
+            var p = CircleProgress(pass: .around), taken: [CoverageCheck.CameraSample] = []
+            while !p.isComplete {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                let a = Double(seed >> 33).truncatingRemainder(dividingBy: 3600) / 10
+                p.addPicture(azimuthDeg: a, elevationDeg: 30)
+                taken.append(.init(azimuthDeg: a, elevationDeg: 30))
+            }
+            worst = max(worst, CoverageCheck.evaluate(taken).walkGapDeg)
+        }
+        check("a finished circle never has a gap over 45 degrees (worst \(Int(worst)))", worst <= 45.01)
+
+        let half = ring(15, to: 180)   // covered 0...180, missing the rest
+        check("standing at a missing part = no turn", half.turnToNearestMissing(fromAzimuthDeg: 270) == 0)
+        check("the way to the nearest missing part: right", (half.turnToNearestMissing(fromAzimuthDeg: 160) ?? 0) > 0)
+        check("the way to the nearest missing part: left", (half.turnToNearestMissing(fromAzimuthDeg: 20) ?? 0) < 0)
+        check("nothing missing = no way to point", ring(15).turnToNearestMissing(fromAzimuthDeg: 5) == nil)
+
+        var higher = CircleProgress(pass: .higher, firstCircleHeight: 38)
+        check("circle 2 must be higher than circle 1", !higher.addPicture(azimuthDeg: 0, elevationDeg: 40)
+              && higher.addPicture(azimuthDeg: 0, elevationDeg: 55))
+        check("circle 2 is never out of reach", CircleProgress(pass: .higher, firstCircleHeight: 50).heights.lowerBound <= 55)
+
+        var real = CircleProgress(pass: .around)
+        for s in realScan { real.addPicture(azimuthDeg: s.azimuth, elevationDeg: s.elevation) }
+        check("the real scan: nearly round, not finished (\(real.percent)%)", (75...99).contains(real.percent))
+        return results
+    }
+
+    public static func hints() -> [Result] {
+        var results: [Result] = []
+        func check(_ name: String, _ passed: Bool) { results.append((name, passed)) }
+        var p = CircleProgress(pass: .around)
+        for a in stride(from: 0.0, to: 180, by: 15) { p.addPicture(azimuthDeg: a, elevationDeg: 30) }
+        func hint(_ s: ScanHint.Signals = .init(), az: Double? = 270, el: Double? = 30, stuck: Double = 0) -> ScanHint {
+            .now(signals: s, progress: p, azimuthDeg: az, elevationDeg: el, secondsSinceProgress: stuck)
+        }
+        check("all good = keep going", hint() == .keepGoing)
+        check("out of view wins over everything", hint(.init(tooFast: true, tooDark: true, notInView: true)) == .pointAtObject)
+        check("too fast / close / far / dark", hint(.init(tooFast: true)) == .slower && hint(.init(tooClose: true)) == .further
+              && hint(.init(tooFar: true)) == .closer && hint(.init(tooDark: true)) == .moreLight)
+        check("too high and too low", hint(el: 65) == .lower && hint(el: -5) == .higher)
+        check("this side is done: point the way", hint(az: 160) == .goRight && hint(az: 20) == .goLeft)
+        check("stuck at a missing part = hold still", hint(stuck: 9) == .holdStill)
+        check("no motion data: no made-up direction", hint(az: nil, el: nil, stuck: 9) == .keepGoing)
+
+        func shoot(_ s: ScanHint.Signals = .init(), az: Double? = 270, el: Double? = 30, since: Double = 2) -> Bool {
+            ScanHint.shouldTakePicture(signals: s, progress: p, azimuthDeg: az, elevationDeg: el, secondsSincePicture: since)
+        }
+        check("own shutter at a missing part", shoot())
+        check("no own shutter: done part, bad picture, wrong height, too soon, no motion data",
+              !shoot(az: 90) && !shoot(.init(tooFast: true)) && !shoot(el: 80) && !shoot(since: 1) && !shoot(az: nil))
+        return results
+    }
+
+    /// Plays a recorded sequence (0.15 s per step, as the app looks) through
+    /// the filter; returns each change on the screen and when it came.
+    static func play(_ parts: [(ScanHint, Double)]) -> [(hint: ScanHint, at: Double)] {
+        var filter = HintFilter(), changes: [(ScanHint, Double)] = [], now = 0.0, before = ScanHint.keepGoing
+        for (hint, seconds) in parts {
+            for _ in 0..<Int((seconds / 0.15).rounded()) {
+                let shown = filter.update(hint, at: now)
+                if shown != before { changes.append((shown, now)); before = shown }
+                now += 0.15
             }
         }
-        check("an extra ring is not a pass", ScanPass.extra.passesCompleted(before: 2) == 2)
-        check("a full scan is around, higher, flipped, finish",
-              ScanPass.around.next(passesCompleted: 1) == .higher
-              && ScanPass.higher.next(passesCompleted: 2) == .flipped
-              && ScanPass.flipped.next(passesCompleted: 3) == nil)
-        check("only the missing pass, then finish",
-              first(2).passesCompleted(before: 2) == 3 && first(2).next(passesCompleted: 3) == nil)
-        check("an extra ring in a complete scan finishes", ScanPass.extra.next(passesCompleted: 3) == nil)
-        check("an extra ring without the bottom offers the flip", ScanPass.extra.next(passesCompleted: 2) == .flipped)
+        return changes
+    }
+
+    public static func steadyHints() -> [Result] {
+        var results: [Result] = []
+        func check(_ name: String, _ passed: Bool) { results.append((name, passed)) }
+        let flipping = play((0..<20).flatMap { _ in [(ScanHint.closer, 0.45), (.further, 0.45)] })
+        check("near/far flipping shows nothing", flipping.isEmpty)
+        check("a short dark moment shows nothing", play([(.keepGoing, 3), (.moreLight, 0.6), (.keepGoing, 3)]).isEmpty)
+        let dark = play([(.keepGoing, 3), (.moreLight, 1.2), (.keepGoing, 6)])
+        check("a lasting cause shows once, then goes", dark.map(\.hint) == [.moreLight, .keepGoing])
+        check("and it stays long enough to read", dark.count == 2 && dark[1].at - dark[0].at >= HintFilter.staysFor - 0.01)
+        check("the right distance is said after a step", play([(.closer, 3), (.keepGoing, 6)]).map(\.hint)
+              == [.closer, .distanceGood, .keepGoing])
+        let long = play([(.keepGoing, 5), (.holdStill, 38), (.keepGoing, 5)])
+        check("a long wait keeps one message", long.map(\.hint) == [.holdStill, .keepGoing])
+        let wild = play((0..<60).map { [(ScanHint.goLeft, 1.0), (.slower, 1.0), (.goRight, 1.0)][$0 % 3] })
+        check("never two changes within the reading time",
+              zip(wild, wild.dropFirst()).allSatisfy { $1.at - $0.at >= HintFilter.staysFor - 0.01 })
         return results
+    }
+
+    /// Brightness of the 46 pictures of the first real scan, session 1, and
+    /// when each was taken (seconds). Benny had the room's main light on.
+    static let realLight: [(t: Double, brightness: Double)] = Array(zip(
+        [12, 22, 28, 31, 36, 41, 43, 48, 51, 55, 58, 61, 80, 82, 84, 86, 89, 91, 96, 101, 104, 115, 119, 130, 132,
+         133, 135, 136, 139, 141, 143, 148, 149, 152, 154, 165, 167, 173, 176, 180, 198, 200, 202, 204, 216, 218],
+        [3.0, 3.06, 3.09, 3.28, 3.21, 3.1, 2.58, 2.92, 2.85, 3.06, 2.95, 3.05, 3.42, 3.3, 3.24, 3.31, 3.08, 2.93,
+         3.13, 3.11, 2.91, 3.12, 3.37, 3.23, 2.73, 2.77, 2.68, 2.43, 2.26, 3.26, 2.61, 3.14, 3.57, 3.35, 3.06,
+         2.29, 1.42, 1.78, 2.65, 2.74, 3.29, 3.33, 3.41, 3.28, 3.06, 2.94])).map { (Double($0.0), $0.1) }
+
+    public static func light() -> [Result] {
+        var results: [Result] = []
+        func check(_ name: String, _ passed: Bool) { results.append((name, passed)) }
+        /// Seconds of the play during which it was judged dark.
+        func dark(_ pictures: [(t: Double, brightness: Double)], until: Double, low: (Double) -> Bool,
+                  tooDark: (Double) -> Bool = { _ in false }) -> Double {
+            var judge = LightJudge(), left = pictures[...], total = 0.0
+            for now in stride(from: 0.0, to: until, by: 0.15) {
+                while let p = left.first, p.t <= now { judge.addPicture(brightness: p.brightness, at: p.t); left.removeFirst() }
+                if judge.isDark(low: low(now), tooDark: tooDark(now), at: now) { total += 0.15 }
+            }
+            return total
+        }
+        check("the first real scan is never called dark, even if Apple warns all the time",
+              dark(realLight, until: 218, low: { _ in true }) == 0)
+        let night = stride(from: 0.0, to: 30, by: 2).map { (t: $0, brightness: -1.0) }
+        check("a really dark room is called dark after 4 seconds", (25...27).contains(dark(night, until: 30, low: { _ in true })))
+        check("a short shadow is not", dark(night, until: 30, low: { $0 > 10 && $0 < 13 }) == 0)
+        check("dark pictures without Apple's warning are not", dark(night, until: 30, low: { _ in false }) == 0)
+        check("too dark for any picture counts", dark([], until: 20, low: { _ in false }, tooDark: { _ in true }) > 10)
+        check("one dark picture is not enough",
+              dark([(0, 3), (2, 3), (4, -2), (6, 3), (8, 3)], until: 10, low: { _ in true }) == 0)
+        return results
+    }
+
+    public static func log() throws -> [Result] {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("scanlog-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        do {
+            let log = ScanLog(projectURL: folder, name: "scan-001", now: t0)
+            log.add("button", detail: "torch \"on\"\nline 2", at: t0.addingTimeInterval(1.5))
+            log.add("picture", numbers: ["percent": 12], at: t0.addingTimeInterval(2))
+        }
+        _ = ScanLog(projectURL: folder, name: "scan-001", now: t0)
+        let events = ScanLog.read(folder.appendingPathComponent("Logs/scan-001.jsonl"))
+        let blocked = ScanLog(projectURL: URL(fileURLWithPath: "/dev/null/x"), name: "scan-001", now: t0)
+        blocked.add("still fine")
+        return [("every event is one line, in order", events.map(\.kind) == ["log started", "button", "picture", "log started"]),
+                ("text and numbers come back", events[1].detail == "torch \"on\"\nline 2" && events[1].t == 1.5
+                    && events[2].numbers?["percent"] == 12),
+                ("a log that cannot be written does not stop the scan", ScanLog.read(blocked.url).isEmpty)]
     }
 }

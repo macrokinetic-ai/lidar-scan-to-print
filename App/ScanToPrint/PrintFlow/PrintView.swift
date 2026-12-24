@@ -21,45 +21,43 @@ struct PrintView: View {
         List {
             if project.isSyntheticTestData {
                 Section {
-                    Label("Synthetic test set - fine for testing the route, says nothing about a real scan.",
+                    Label(t("Test pictures made on a computer, not a real scan"),
                           systemImage: "testtube.2").font(model.skin.font(.caption))
                 }
             }
             Section {
                 if !MacHelperClient.shared.isPaired {
-                    Text("Not paired with the Mac helper yet.")
-                    NavigationLink("Pair with the Mac") { MacPairingView() }
+                    Text(t("Not connected to your Mac yet."))
+                    NavigationLink(t("Connect to the Mac")) { MacPairingView() }
                 } else if project.enteredLongestMM == nil {
-                    Text("Type the longest side first (Size screen) - the Mac scales the model by it.")
+                    Text(t("Type the longest side first, under Size."))
                 } else {
                     Button {
                         send()
                     } label: {
                         if sending {
-                            ProgressView("Sending + rebuilding on the Mac...")
+                            ProgressView(t("The Mac is building the model..."))
                         } else {
-                            Label("Send to the Mac helper", systemImage: "arrow.up.forward.app")
+                            Label(t("Send to the Mac"), systemImage: "arrow.up.forward.app")
                                 .font(model.skin.font(.headline))
                         }
                     }
                     .disabled(sending)
                 }
             } header: {
-                Text("Route 1 - Open in Bambu Studio (on the Mac)")
+                Text(t("Open in Bambu Studio on the Mac"))
             } footer: {
-                Text("The Mac rebuilds at full detail, checks the mesh, scales it, writes " +
-                     "3MF + STL and opens Bambu Studio. Nothing is sent to the printer: " +
-                     "you press Print in Bambu Studio after looking at the plate.")
+                Text(t("Your Mac builds the fine model and opens it in Bambu Studio. Nothing goes to the printer until you press Print there yourself."))
             }
 
             if let resultText {
-                Section("Mac helper says") { Text(resultText).font(.caption.monospaced()) }
+                Section(t("The Mac says")) { Text(resultText).font(.caption.monospaced()) }
             }
             if let errorText {
                 Section { Text(errorText).foregroundStyle(LoadedSkin.openEdgeRed) }
             }
         }
-        .navigationTitle("Print")
+        .navigationTitle(t("Print"))
     }
 
     private func send() {
@@ -70,12 +68,12 @@ struct PrintView: View {
             do {
                 let report = try MacHelperClient.shared.sendProject(projectToSend, requestBuild: true)
                 await MainActor.run {
-                    resultText = report ?? "sent; the Mac did not run a build (serve without --build?)"
+                    resultText = report ?? t("Sent. The Mac did not build the model: start the helper there with --build.")
                     sending = false
                 }
             } catch {
                 await MainActor.run {
-                    errorText = "\(error)"
+                    errorText = t("Sending did not work. (%@)", "\(error)")
                     sending = false
                 }
             }
@@ -93,12 +91,12 @@ struct MacPairingView: View {
 
     var body: some View {
         Form {
-            Section("On the Mac") {
-                Text("Run `scan2print pair` in Terminal. It shows a 6-digit code.")
+            Section(t("On the Mac")) {
+                Text(t("Run scan2print pair in Terminal. It shows a 6-digit code."))
             }
-            Section("Macs found on this network") {
+            Section(t("Macs on this network")) {
                 if client.foundMacs.isEmpty {
-                    HStack { ProgressView(); Text("Looking (Bonjour)...") }
+                    HStack { ProgressView(); Text(t("Looking...")) }
                 }
                 ForEach(client.foundMacs) { mac in
                     Button {
@@ -113,36 +111,36 @@ struct MacPairingView: View {
                 }
             }
             if selected != nil {
-                Section("The code on the Mac's screen") {
-                    TextField("6-digit code", text: $code).keyboardType(.numberPad)
-                    Button("Pair") { pair() }.disabled(code.count != 6)
+                Section(t("The code on the Mac's screen")) {
+                    TextField(t("6-digit code"), text: $code).keyboardType(.numberPad)
+                    Button(t("Connect")) { pair() }.disabled(code.count != 6)
                 }
             }
             if client.isPaired {
                 Section {
-                    Label("Paired", systemImage: "checkmark.seal.fill")
-                    Button("Forget this Mac", role: .destructive) { KeychainToken.forget() }
+                    Label(t("Connected"), systemImage: "checkmark.seal.fill")
+                    Button(t("Forget this Mac"), role: .destructive) { KeychainToken.forget() }
                 }
             }
             if let status { Section { Text(status) } }
         }
-        .navigationTitle("Mac helper")
+        .navigationTitle(t("Mac helper"))
         .onAppear { client.startBrowsing() }
         .onDisappear { client.stopBrowsing() }
     }
 
     private func pair() {
         guard let mac = selected else { return }
-        status = "pairing..."
+        status = t("Connecting...")
         let pairingClient = client   // capture on the main actor
         let pairingCode = code
         Task.detached {
             do {
                 let (host, port) = try await pairingClient.resolve(mac)
                 try pairingClient.pair(host: host, port: port, code: pairingCode)
-                await MainActor.run { status = "Paired. The token is in the Keychain." }
+                await MainActor.run { status = t("Connected") }
             } catch {
-                await MainActor.run { status = "Pairing failed: \(error)" }
+                await MainActor.run { status = t("Connecting did not work. (%@)", "\(error)") }
             }
         }
     }

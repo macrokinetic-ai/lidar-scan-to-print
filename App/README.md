@@ -7,13 +7,21 @@ Status (23 Dec 2026, job 2): **compiles and runs in the Simulator.**
   screen in skins A/B/C are in the job-2 report. The first Simulator run
   caught a real bug (the blur floor marked every sharp picture blurred);
   fixed with measured numbers.
-- NEVER yet run on a real iPhone - that needs Benny's signing steps below.
-  "It works" still only means: in the Simulator, on made pictures.
+- Runs on a real iPhone 13 Pro. The first real scan (24 Dec 2026) gave 93
+  pictures but no finished circle; the scan flow was rebuilt after it. The new
+  flow has only been seen in the Simulator so far. Not yet proven on a phone:
+  the phone's light during a scan, our own shutter, moving on before Apple's
+  dial is full, and the upside-down circle joining the same model.
 
 ## What it is
 
-SwiftUI, iOS 17+, iPhone and iPad. Guided scan in 3 passes
-(ObjectCaptureSession), the honest "Enough to print / Not yet" answer screen
+SwiftUI, iOS 17+, iPhone and iPad, English and Traditional Chinese. One path:
+guide, size, three circles around one object (level, higher up, upside down),
+answer. The screen shows the circle, how much of it is done, and one thing to
+do; pause at any time. The percentage is our own estimate from the phone's
+motion sensors and the pictures taken (Apple gives no number). On the 90
+solved pictures of the first scan the estimated direction was a median 3.6
+degrees off. Then the honest "Enough to print / Not yet" answer screen
 (shared checks from ScanToPrintCore - the same maths the Mac helper runs),
 size entry (type the longest side; the scan's own guess shown beside it),
 project list, skins A/B/C, and a Print button that sends the project to the
@@ -74,12 +82,25 @@ done by him in Xcode:
 | `ScanToPrint/ScanToPrintApp.swift` | entry point |
 | `ScanToPrint/AppModel.swift` | app state; skin loading with the 4.5:1 contrast gate and fallback to A |
 | `ScanToPrint/Models/ScanProject.swift` | one scan = one folder; images + state.json kept forever; every capture session writes to its own new folder first |
-| `ScanToPrint/Scanning/` | ObjectCaptureSession 3-pass flow, one big instruction at a time; Simulator fallback; capture stats (blur/light measured on the saved images) |
+| `ScanToPrint/Scanning/` | `ScanDriver` runs ObjectCaptureSession, `ScanHUD` shows it; `PhoneSensors` (direction, light); Simulator fallback; capture stats (blur/light measured on the saved images) |
 | `ScanToPrint/Answer/` | quick on-phone model (.reduced) + the shared mesh checks; the answer screen |
 | `ScanToPrint/Projects/` | project list, size entry |
 | `ScanToPrint/PrintFlow/` | pairing + send to the Mac helper (Keychain token; Bonjour) |
 | `ScanToPrint/Skins/` | skin picker with three real previews |
+| `ScanToPrint/Resources/` | every text of the app, in String Catalogs |
 | `../Skins/*.json` | the skins themselves (shared with the repo root; one JSON file each, no code) |
+
+### Add a language
+
+Add it to both files in `ScanToPrint/Resources/` (Xcode's String Catalog
+editor) and to the project's Localizations. The language list in the app reads
+what the app contains. `swift run selftest` fails while any text is missing.
+
+### What a scan writes down
+
+Each session writes `Logs/scan-00N.jsonl` in its project folder on the phone:
+buttons, messages shown, circles, brightness, direction. It is never sent
+anywhere by itself.
 
 The red (open edge) and amber (closed-by-the-app) colours are fixed in code
 (`LoadedSkin.openEdgeRed` / `.closedByToolAmber`), not part of any skin:

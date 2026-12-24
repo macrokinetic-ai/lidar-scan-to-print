@@ -19,7 +19,11 @@ struct TourView: View {
 
     var body: some View {
         Group {
-            if seeding {
+            if screen == "torch-test" {
+                #if !targetEnvironment(simulator)
+                TorchTest()
+                #endif
+            } else if seeding {
                 ProgressView("Seeding the tour project...")
             } else if screen == "list" || project == nil {
                 ProjectListView() // brings its own NavigationStack
@@ -35,9 +39,14 @@ struct TourView: View {
     private func destination(_ project: ScanProject) -> some View {
         switch screen {
         case "detail": ProjectDetailView(project: project)
-        case "scan": ScanCaptureView(project: project)
+        case "scan": ScanCaptureView(project: project, onFinished: {})
+        case "guide": GuideView {}
+        case "size-step": SizeEntryView(project: project) {}
+        case "language": LanguageView()
+        case "flow": ScanFlowView(project: project)
+        case _ where screen.hasPrefix("hud-"): tourHUD
         case "size": SizeEntryView(project: project)
-        case "answer", "answer-skipped": AnswerView(project: project)
+        case "answer", "answer-skipped", "answer-unfinished": AnswerView(project: project)
         case "print": PrintView(project: project)
         case "skins": SkinPickerView()
         case "pair": MacPairingView()
@@ -45,7 +54,28 @@ struct TourView: View {
         }
     }
 
+    /// The scan screen's own layer, with made-up values, on grey.
+    private var tourHUD: some View {
+        var state = ScanHUDState()
+        state.pictures = 23
+        state.percent = 62
+        state.here = 14
+        for index in 0..<15 { state.covered[index] = true }
+        switch screen {
+        case "hud-place": state.phase = .place; state.pictures = 0
+        case "hud-box": state.phase = .box
+        case "hud-paused": state.phase = .paused
+        case "hud-turn": state.phase = .turnOver
+        case "hud-stuck": state.phase = .circling; state.hint = .moreLight; state.pass = .higher
+            state.note = t("It stayed dark, so the phone's light came on. You can switch it off."); state.torchOn = true
+        case "hud-hold": state.phase = .circling; state.hint = .holdStill; state.pass = .flipped
+        default: state.phase = .circling; state.hint = .goRight; state.here = 12
+        }
+        return ZStack { Color.gray.ignoresSafeArea(); ScanHUD(state: state, actions: ScanHUDActions()) }
+    }
+
     private func seed() {
+        if screen == "torch-test" { return }
         if screen == "list" { seeding = false; return }
         if screen == "skins" || screen == "pair" {
             // No project needed; an empty one just anchors the NavigationStack.
@@ -66,7 +96,7 @@ struct TourView: View {
                                      to: seeded.imagesURL.appendingPathComponent(name))
                 }
                 seeded.isSyntheticTestData = true
-                seeded.passesCompleted = 3
+                seeded.completedCircles = [.around, .higher, .flipped]
                 seeded.enteredLongestMM = 82.1
                 seeded.captureStats = CaptureStatsBuilder.stats(for: seeded)
                 seeded.coverage = CaptureStatsBuilder.manifestCoverage(for: seeded)
@@ -74,9 +104,17 @@ struct TourView: View {
                     seeded.captureStats?.bottomCaptured = false
                 }
                 if screen == "answer-skipped" { // "Cannot turn it over"
-                    seeded.passesCompleted = 2
+                    seeded.completedCircles = [.around, .higher]
                     seeded.bottomSkippedOnPurpose = true
                     seeded.captureStats = CaptureStatsBuilder.stats(for: seeded)
+                }
+                if screen == "answer-unfinished" { // like the first real scan
+                    seeded.isSyntheticTestData = false
+                    seeded.completedCircles = []
+                    seeded.circlePercents = [1: 83, 2: 41]
+                    seeded.coverage = nil
+                    seeded.captureStats = CaptureStatsBuilder.stats(for: seeded)
+                    seeded.captureStats?.lowAngleImageCount = nil
                 }
                 seeded.lastAnswer = EnoughToPrint.decide(capture: seeded.captureStats!,
                                                          coverage: seeded.coverage, mesh: nil)

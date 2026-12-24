@@ -433,6 +433,32 @@ runCase("capture: pass order for new and continued scans") { t in
     for result in CaptureScenarios.passes() { t.check(result.passed, result.name) }
 }
 
+runCase("capture: progress of one circle") { t in
+    for result in CaptureScenarios.circle() { t.check(result.passed, result.name) }
+}
+
+runCase("capture: the one thing to do now") { t in
+    for result in CaptureScenarios.hints() { t.check(result.passed, result.name) }
+}
+
+runCase("capture: hints do not flicker") { t in
+    for result in CaptureScenarios.steadyHints() { t.check(result.passed, result.name) }
+}
+
+runCase("capture: really dark, or only a shadow") { t in
+    for result in CaptureScenarios.light() { t.check(result.passed, result.name) }
+}
+
+runCase("capture: scan log") { t in
+    do {
+        for result in try CaptureScenarios.log() { t.check(result.passed, result.name) }
+    } catch { t.check(false, "threw \(error)") }
+}
+
+runCase("text: Traditional Chinese for every check and every phrase") { t in
+    for result in TextScenarios.all() { t.check(result.passed, result.name) }
+}
+
 runCase("enough-to-print: a bottom skipped on purpose needs 2 passes, nothing else is eased") { t in
     for result in CaptureScenarios.skippedBottom() { t.check(result.passed, result.name) }
 }
