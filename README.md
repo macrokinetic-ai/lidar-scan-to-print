@@ -9,9 +9,12 @@ Free and open source ([MIT](#licence); the older Blender script is GPL).
 English and Traditional Chinese. An early version: we
 are looking for people to try it.
 
-<!-- PLACE FOR PICTURE 1: real object | scan | print, side by side.
-     docs/compare.jpg, about 1600 px wide. Matt object, plain background,
-     no room or person in view. -->
+![A toy pony: the original design above, the iPhone scan below. The scan is recognisable, with a rough surface and one damaged back leg](design/scan-vs-design.png)
+
+*Our first full scan, a glossy 8 cm pony, next to its original design. Shiny
+things are hard: it is recognisable, but still rough.*
+
+<!-- LATER: a matt object | its scan | its print, side by side. -->
 <!-- PLACE FOR THE FILM: 30 seconds, object -> scan -> model -> print.
      docs/scan-to-print.gif (under 10 MB), with a link to an MP4. -->
 
