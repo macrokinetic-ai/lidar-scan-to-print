@@ -173,7 +173,8 @@ Synthetic test sets with a KNOWN true size (made pictures, not real scans
 - they prove the pipeline, never the accuracy of a real phone scan):
 
 ```sh
-PONY_STL=/path/to/pony-v1-AB.stl OUT_DIR=/tmp/test-sets \
+# The pony file is not in this repository; use an STL of your own.
+PONY_STL=/path/to/your-model.stl OUT_DIR=/tmp/test-sets \
   Tools/blender/render_test_sets.sh
 ```
 
