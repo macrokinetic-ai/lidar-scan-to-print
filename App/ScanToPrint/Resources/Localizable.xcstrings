@@ -440,6 +440,23 @@
         }
       }
     },
+    "Check the size before you print: the scan sheet says %1$.0f mm, you typed %2$.0f mm. Measure the longest side again, and the sheet's 100 mm line. If both are right, the shape is wrong: stick on paper tape with pen marks and scan again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the size before you print: the scan sheet says %1$.0f mm, you typed %2$.0f mm. Measure the longest side again, and the sheet's 100 mm line. If both are right, the shape is wrong: stick on paper tape with pen marks and scan again."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列印前請核對尺寸：掃描紙量到 %1$.0f 毫米，你輸入了 %2$.0f 毫米。請再量一次最長的一邊，也量一量掃描紙上的 100 毫米線。如果兩樣都對，就是模型的形狀不準：請貼上畫了記號的紙膠帶，再掃描一次。"
+          }
+        }
+      }
+    },
     "Circle %1$lld of %2$lld: %3$@" : {
       "extractionState" : "manual",
       "localizations" : {

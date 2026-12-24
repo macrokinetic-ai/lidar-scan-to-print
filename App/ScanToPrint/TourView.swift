@@ -49,6 +49,7 @@ struct TourView: View {
         case "answer", "answer-skipped", "answer-unfinished": AnswerView(project: project)
         case "print": PrintView(project: project)
         case "print-refused": PrintView(project: project, report: refused)
+        case "print-doubt": PrintView(project: project, report: doubtful)
         case "skins": SkinPickerView()
         case "pair": MacPairingView()
         default: ProjectDetailView(project: project)
@@ -132,6 +133,14 @@ struct TourView: View {
     }
 
     /// What the Mac answers when the pictures did not fit together.
+    private var doubtful: ScanCheckReport {
+        var report = refused
+        report.status = .pass
+        report.longestSideMeasuredMM = 230.7
+        report.compare(sheet: .init(mmPerUnit: 312.7, corners: 56, errorMM: 0.2), checkLineMM: 100, mmPerUnit: 1000, fromPhone: false)
+        return report
+    }
+
     private var refused: ScanCheckReport {
         var report = MeshChecker.check(Mesh(vertices: [], triangles: []), longestMM: 80)
         report.status = .fail

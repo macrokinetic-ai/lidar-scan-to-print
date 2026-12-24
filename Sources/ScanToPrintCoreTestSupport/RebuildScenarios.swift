@@ -264,6 +264,11 @@ public enum RebuildScenarios {
         report.compare(sheet: .init(mmPerUnit: 250, corners: 56, errorMM: 0.1), checkLineMM: 97, mmPerUnit: 1000, fromPhone: true)
         check("sheet: the measured check line corrects a 97% print",
               report.sheet.map { abs($0.longestMM - 0.3 * 250 * 0.97) < 1e-6 && $0.disagreesWithPhone } ?? false)
+        check("sheet: far from the typed size is said aloud", report.sizeDoubt?.typedMM == 80)
+        var near = MeshChecker.check(cells([[0, 0, 0]], size: 0.3), longestMM: 77, options: .init())
+        check("sheet: no sheet, no doubt", near.sizeDoubt == nil)
+        near.compare(sheet: .init(mmPerUnit: 250, corners: 56, errorMM: 0.1), checkLineMM: 100, mmPerUnit: 1000, fromPhone: true)
+        check("sheet: a model 1 mm thin is no reason to worry", near.sizeDoubt == nil)
         check("sheet: the typed size decides", report.dimensionsMM.map { abs($0.x - 80) < 1e-6 } ?? false)
         let ups = [Vec3(0, 1, 0), Vec3(0.05, 1, 0), nil, Vec3(1, 0, 0), Vec3(0, 1, 0.05), Vec3(-1, 0, 0)]
         check("positions are told apart by gravity", Upright.positions(ups) == [0, 0, nil, 1, 0, 2])

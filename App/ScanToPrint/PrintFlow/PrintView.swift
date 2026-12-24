@@ -62,7 +62,11 @@ struct PrintView: View {
                         .font(model.skin.font(.headline))
                         .foregroundStyle(report.status == .pass ? AnyShapeStyle(.tint) : AnyShapeStyle(LoadedSkin.openEdgeRed))
                     Text(t(report.advice.rawValue))
-                    if report.status == .pass, let size = report.dimensionsMM {
+                    if report.status == .pass, let doubt = report.sizeDoubt {
+                        Label(t("Check the size before you print: the scan sheet says %1$.0f mm, you typed %2$.0f mm. Measure the longest side again, and the sheet's 100 mm line. If both are right, the shape is wrong: stick on paper tape with pen marks and scan again.", doubt.sheetMM, doubt.typedMM),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(LoadedSkin.openEdgeRed)
+                    } else if report.status == .pass, let size = report.dimensionsMM {
                         Text(t("The model is %1$.0f × %2$.0f × %3$.0f mm. Check one more side with a ruler before you print.", size.x, size.y, size.z))
                     }
                     DisclosureGroup(t("Details (in English)")) {

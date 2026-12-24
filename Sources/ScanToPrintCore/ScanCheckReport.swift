@@ -78,6 +78,14 @@ public struct ScanCheckReport: Codable, Sendable {
         return boundaryEdges > 0 ? .holes : .other
     }
 
+    /// The scan sheet and the typed size are too far apart to be explained by
+    /// a model that is a little thin. The typed size still decides, and it
+    /// hides a wrong shape: a plain vase came out 5 mm too thin all round.
+    public var sizeDoubt: (sheetMM: Double, typedMM: Double)? {
+        guard let sheet, abs(longestSideEnteredMM / sheet.longestMM - 1) > 0.05 else { return nil }
+        return (sheet.longestMM, longestSideEnteredMM)
+    }
+
     public struct StandCut: Codable, Sendable {
         public var heightMM: Double     // in the scan's own size, from the lowest point
         public var flatFaces: Int
@@ -140,10 +148,9 @@ public struct ScanCheckReport: Codable, Sendable {
         if let sheet {
             lines.append(String(format: "by scan sheet   %.2f mm (longest side); your size differs by %+.1f%% and is the one used",
                                 sheet.longestMM, (longestSideEnteredMM / sheet.longestMM - 1) * 100))
-            let off = abs(longestSideEnteredMM / sheet.longestMM - 1)
-            lines.append(off <= 0.05
+            lines.append(sizeDoubt == nil
                 ? "                (up to 4% is normal: the rebuild comes out about 1 mm thin all round)"
-                : "                CHECK: too much. Measure the longest side again, and the sheet's 100 mm line")
+                : "                CHECK: too much. Measure the longest side again, and the sheet's 100 mm line. If both are right, the shape is wrong")
             lines.append(sheet.checkLineMM == 100
                 ? "                if the sheet's 100 mm line is not exactly 100 mm on paper, give its length with --check-line-mm"
                 : String(format: "                with the sheet's 100 mm line measured as %.1f mm", sheet.checkLineMM))
