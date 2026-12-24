@@ -13,6 +13,7 @@ struct SizeEntryView: View {
     var onNext: (() -> Void)?
     @State private var text: String = ""
     @FocusState private var focused: Bool
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Form {
@@ -25,7 +26,15 @@ struct SizeEntryView: View {
                     .font(model.skin.font(.title))
                     .onSubmit(saveValue)
             } footer: {
-                Text(t("The print gets exactly this size."))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(t("The print gets exactly this size."))
+                    if let number, number < 25 || number > 500 {
+                        // Typed in centimetres, or a slipped decimal point.
+                        Text(number < 25 ? t("%.1f mm is very small. 1 cm is 10 mm.", number)
+                             : t("%.1f mm is very large. Is it really in millimetres?", number))
+                            .foregroundStyle(LoadedSkin.openEdgeRed)
+                    }
+                }
             }
 
             if onNext == nil, let entered = project.enteredLongestMM {
@@ -53,7 +62,7 @@ struct SizeEntryView: View {
         .navigationTitle(t("Size"))
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                if onNext == nil { Button(t("Save"), action: saveValue).disabled(number == nil) }
+                if onNext == nil { Button(t("Save")) { saveValue(); dismiss() }.disabled(number == nil) }
             }
         }
         .onAppear {

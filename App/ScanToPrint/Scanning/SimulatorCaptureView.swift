@@ -97,7 +97,7 @@ struct SimulatorCaptureView: View {
                     // bad sets fail from the manifest's own camera angles
                     // (coverage), not from a name-based special case.
                     let setName = setURL.lastPathComponent
-                    project.completedCircles = [.around, .higher, .flipped]
+                    project.completedCircles = [.around, .oneSide, .otherSide]
                     project.bottomSkippedOnPurpose = false
                     project.captureStats = CaptureStatsBuilder.stats(for: project)
                     project.coverage = CaptureStatsBuilder.manifestCoverage(for: project)

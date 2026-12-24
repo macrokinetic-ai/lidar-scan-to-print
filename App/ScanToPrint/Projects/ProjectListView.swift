@@ -8,6 +8,7 @@ struct ProjectListView: View {
     @State private var showingNew = false
     @State private var newName = ""
     @State private var startedProject: ScanProject?
+    @State private var toDelete: ScanProject?
 
     var body: some View {
         NavigationStack {
@@ -30,7 +31,7 @@ struct ProjectListView: View {
                             }
                         }
                         .onDelete { indexSet in
-                            for index in indexSet { model.deleteProject(model.projects[index]) }
+                            toDelete = indexSet.first.map { model.projects[$0] }
                         }
                     }
                 }
@@ -67,6 +68,12 @@ struct ProjectListView: View {
                     newName = ""
                     startedProject = project
                 }
+                Button(t("Cancel"), role: .cancel) {}
+            }
+            .alert(t("Delete this scan and all its pictures? This cannot be undone."),
+                   isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
+                   presenting: toDelete) { project in
+                Button(t("Delete %@", project.name), role: .destructive) { model.deleteProject(project) }
                 Button(t("Cancel"), role: .cancel) {}
             }
             .overlay(alignment: .bottom) {

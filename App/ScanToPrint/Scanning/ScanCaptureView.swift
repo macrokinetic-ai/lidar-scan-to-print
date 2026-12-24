@@ -6,7 +6,7 @@ import ScanToPrintCore
 import RealityKit
 #endif
 
-/// The scan itself: circle 1, circle 2 from higher, turn over, circle 3.
+/// The scan itself: standing, on one side, on its other side.
 /// ScanDriver runs it; ScanHUD shows one thing to do at a time.
 ///
 /// Known fault (BRIEF.md): Object Capture fails on iPhone 17 Pro with
@@ -49,8 +49,19 @@ private struct RealCaptureView: View {
     var body: some View {
         ZStack {
             if let failure = driver.failure {
-                ContentUnavailableView(t("The scan stopped"), systemImage: "exclamationmark.triangle",
-                                       description: Text(failure))
+                ContentUnavailableView {
+                    Label(t("The scan stopped"), systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(failure)
+                } actions: {
+                    if driver.cameraRefused {
+                        BigButton(t("Open Settings")) {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                    } else {
+                        BigButton(t("Go on")) { onFinished() }
+                    }
+                }
             } else if let session = driver.session {
                 ObjectCaptureView(session: session).ignoresSafeArea()
                 ScanHUD(state: driver.hud, actions: driver.actions)
@@ -58,7 +69,7 @@ private struct RealCaptureView: View {
                 ProgressView(t("Getting ready..."))
             }
         }
-        .task { driver.start(onFinished: onFinished) }
+        .task { await driver.askForCamera(); driver.start(onFinished: onFinished) }
         .onDisappear { driver.leave() }
     }
 }

@@ -19,7 +19,7 @@ public enum EnoughToPrint {
     /// What the capture flow measured. The app fills this from
     /// ObjectCaptureSession's real feedback; tests fill it by hand.
     public struct CaptureStats: Codable, Sendable {
-        public var passesCompleted: Int       // of 3 (around, higher, flipped)
+        public var passesCompleted: Int       // of 3 (ScanPass.plan)
         public var usableImageCount: Int
         public var blurredShare: Double       // 0...1
         public var lowLightShare: Double      // 0...1
@@ -72,8 +72,8 @@ public enum EnoughToPrint {
 
     // The bars. One place, shared by phone and Mac, tests pin them.
     public static let minimumPasses = 3
-    /// Without the flipped pass, when the person said the object cannot be
-    /// turned over. The answer then says the bottom was not scanned.
+    /// Without the lying circles, when the person said the object cannot
+    /// lie down. The answer then says the bottom was not scanned.
     public static let minimumPassesBottomSkipped = 2
     public static let minimumUsableImages = 40
     public static let maximumBlurredShare = 0.30
@@ -123,7 +123,7 @@ public enum EnoughToPrint {
             reason: stats.bottomCaptured ? "bottom captured"
                 : stats.bottomSkippedOnPurpose
                     ? "the bottom was not scanned, by your choice - it will stay open unless you choose Close bottom"
-                    : "the bottom was not captured - turn the object over for the third pass"))
+                    : "the bottom was not captured - lay the object on one side, then on the other"))
         // Low-angle pictures: only when the capture flow could count them
         // (and not when the bottom was skipped on purpose - then there are
         // none by choice, and the bottom check above already says so).
@@ -135,7 +135,7 @@ public enum EnoughToPrint {
                 reason: lowAngle >= minimumLowAngleImages
                     ? "\(lowAngle) pictures from below"
                     : "only \(lowAngle) pictures from below (need \(minimumLowAngleImages)) - " +
-                      "after turning it over, go all the way around, not just a few shots"))
+                      "with the object on its side, go all the way around, not just a few shots"))
         }
         return checks
     }

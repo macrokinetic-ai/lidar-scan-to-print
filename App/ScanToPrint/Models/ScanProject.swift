@@ -22,6 +22,7 @@ final class ScanProject: Identifiable, Codable {
     /// never counts, also when a later one was finished.
     var completedCircles: Set<ScanPass> = []
     var passesCompleted: Int { completedCircles.count }
+    var circlePlan: [ScanPass] { ScanPass.plan(done: completedCircles, bottomSkippedOnPurpose: bottomSkippedOnPurpose) }
     /// The best estimate per circle (0-100), for the answer screen.
     var circlePercents: [Int: Int] = [:]
     var bottomSkippedOnPurpose: Bool = false

@@ -48,6 +48,7 @@ struct TourView: View {
         case "size": SizeEntryView(project: project)
         case "answer", "answer-skipped", "answer-unfinished": AnswerView(project: project)
         case "print": PrintView(project: project)
+        case "print-refused": PrintView(project: project, report: refused)
         case "skins": SkinPickerView()
         case "pair": MacPairingView()
         default: ProjectDetailView(project: project)
@@ -65,10 +66,13 @@ struct TourView: View {
         case "hud-place": state.phase = .place; state.pictures = 0
         case "hud-box": state.phase = .box
         case "hud-paused": state.phase = .paused
-        case "hud-turn": state.phase = .turnOver
-        case "hud-stuck": state.phase = .circling; state.hint = .moreLight; state.pass = .higher
-            state.note = t("It stayed dark, so the phone's light came on. You can switch it off."); state.torchOn = true
-        case "hud-hold": state.phase = .circling; state.hint = .holdStill; state.pass = .flipped
+        case "hud-turn": state.phase = .turnOver; state.turnTo = .oneSide
+        case "hud-turn2": state.phase = .turnOver; state.turnTo = .otherSide; state.pass = .oneSide
+        case "hud-place2": state.phase = .place; state.pass = .oneSide
+        case "hud-higher": state.phase = .circling; state.pass = .higher; state.plan = [.around, .higher]
+        case "hud-stuck": state.phase = .circling; state.hint = .moreLight; state.pass = .oneSide
+            state.note = t("The phone does not allow its light in a scan. Use a lamp.")
+        case "hud-hold": state.phase = .circling; state.hint = .holdStill; state.pass = .otherSide
         default: state.phase = .circling; state.hint = .goRight; state.here = 12
         }
         return ZStack { Color.gray.ignoresSafeArea(); ScanHUD(state: state, actions: ScanHUDActions()) }
@@ -96,7 +100,7 @@ struct TourView: View {
                                      to: seeded.imagesURL.appendingPathComponent(name))
                 }
                 seeded.isSyntheticTestData = true
-                seeded.completedCircles = [.around, .higher, .flipped]
+                seeded.completedCircles = [.around, .oneSide, .otherSide]
                 seeded.enteredLongestMM = 82.1
                 seeded.captureStats = CaptureStatsBuilder.stats(for: seeded)
                 seeded.coverage = CaptureStatsBuilder.manifestCoverage(for: seeded)
@@ -111,7 +115,7 @@ struct TourView: View {
                 if screen == "answer-unfinished" { // like the first real scan
                     seeded.isSyntheticTestData = false
                     seeded.completedCircles = []
-                    seeded.circlePercents = [1: 83, 2: 41]
+                    seeded.circlePercents = [1: 83, 5: 41]
                     seeded.coverage = nil
                     seeded.captureStats = CaptureStatsBuilder.stats(for: seeded)
                     seeded.captureStats?.lowAngleImageCount = nil
@@ -126,6 +130,13 @@ struct TourView: View {
             }
         }
     }
-}
 
+    /// What the Mac answers when the pictures did not fit together.
+    private var refused: ScanCheckReport {
+        var report = MeshChecker.check(Mesh(vertices: [], triangles: []), longestMM: 80)
+        report.status = .fail
+        report.apply(trouble: "the circles could not be joined - \(TwoSetRebuild.addMarks)", certain: true)
+        return report
+    }
+}
 #endif

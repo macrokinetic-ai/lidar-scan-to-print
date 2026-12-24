@@ -86,6 +86,12 @@ public struct CaptureFolders: Sendable {
                 firstError = firstError ?? error
             }
         }
+        // Written beside Apple's folder, not in it.
+        let list = session.folderURL.appendingPathComponent(CircleList.fileName)
+        if moved > 0, fm.fileExists(atPath: list.path) {
+            do { try fm.moveItem(at: list, to: imagesURL.appendingPathComponent("\(session.name)-\(CircleList.fileName)")) }
+            catch { firstError = firstError ?? error }
+        }
         if let firstError { throw firstError }
         return moved
     }

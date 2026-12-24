@@ -3,7 +3,7 @@
 import SwiftUI
 import ScanToPrintCore
 #if !targetEnvironment(simulator)
-import ImageIO
+import AVFoundation
 import RealityKit
 
 /// Runs one scan: watches Apple's session, keeps our own estimate of each
@@ -28,11 +28,13 @@ final class ScanDriver {
     /// false since this circle began counts for this circle.
     @ObservationIgnored private var appleFlagWasClear = false
     @ObservationIgnored private var shots = 0
+    @ObservationIgnored private var lastCounter = 0
+    /// Every picture of this session, and which of them began this circle.
+    @ObservationIgnored private var pictures: [PicturePlaces.Picture] = []
+    @ObservationIgnored private var circleStart = 0
+    /// The circle of every picture of this session, for the Mac.
+    @ObservationIgnored private var circles: [Int] = []
     @ObservationIgnored private var light = LightJudge()
-    /// The person switched the light off: it does not come on by itself
-    /// again in this scan.
-    @ObservationIgnored private var lightRefused = false
-    @ObservationIgnored private var lightCameOnByItself = false
     @ObservationIgnored private var lightWatch: Task<Void, Never>?
     @ObservationIgnored private var lastPicture = Date()
     @ObservationIgnored private var lastProgress = Date()
@@ -48,6 +50,15 @@ final class ScanDriver {
     init(project: ScanProject) { self.project = project }
 
     // MARK: start and end
+
+    private(set) var cameraRefused = false
+
+    /// Ask before the session starts, so a "no" gets a way to change it.
+    func askForCamera() async {
+        guard !(await AVCaptureDevice.requestAccess(for: .video)) else { return }
+        cameraRefused = true
+        failure = t("The app may not use the camera. Switch the camera on for this app in Settings, then come back.")
+    }
 
     func start(onFinished: @escaping () -> Void) {
         guard session == nil, failure == nil else { return }
@@ -132,16 +143,13 @@ final class ScanDriver {
         guard session.state == .capturing, hud.phase == .circling, !session.isPaused else { return }
 
         let place = look.now
-        let taken = session.numberOfShotsTaken
-        if taken > shots {
-            shots = taken
+        if countPictures(at: place) {
             lastPicture = now
-            hud.pictures = taken
             if let place, progress.addPicture(azimuthDeg: place.azimuthDeg, elevationDeg: place.elevationDeg) {
                 lastProgress = now
             }
             logPlace("picture", place)
-            measureNewestPicture()
+            readNewPictures()
         }
         hud.covered = progress.covered
         hud.percent = place == nil ? nil : progress.percent
@@ -151,7 +159,6 @@ final class ScanDriver {
         let dark = light.isDark(low: feedback.contains(.environmentLowLight),
                                 tooDark: feedback.contains(.environmentTooDark),
                                 at: now.timeIntervalSinceReferenceDate)
-        if dark, !Torch.isOn, !lightRefused, hud.hasTorch { switchLightOnByItself() }
         let signals = Self.signals(feedback, dark: dark)
         let raw = ScanHint.now(signals: signals, progress: progress,
                                 azimuthDeg: place?.azimuthDeg, elevationDeg: place?.elevationDeg,
@@ -188,12 +195,35 @@ final class ScanDriver {
 
     // MARK: circles
 
+    /// Count the pictures taken since the last look; true = there are new
+    /// ones. They belong to the circle being walked.
+    private func countPictures(at place: (azimuthDeg: Double, elevationDeg: Double)?) -> Bool {
+        guard let counter = session?.numberOfShotsTaken else { return false }
+        // Not documented: the counter may start again after a turn.
+        let new = counter >= lastCounter ? counter - lastCounter : counter
+        lastCounter = counter
+        guard new > 0 else { return false }
+        // The newest one was taken here; more than one at a time means the
+        // others have no place until their files are read.
+        pictures += (0..<new).map { .init(looked: $0 == new - 1 ? place : nil) }
+        circles += Array(repeating: progress.pass.rawValue, count: new)
+        shots += new
+        hud.pictures = shots
+        saveCircles()
+        return true
+    }
+
     private func setCircle(_ pass: ScanPass) {
+        // One that was still being taken belongs to the circle before.
+        _ = countPictures(at: nil)
         progress = CircleProgress(pass: pass, firstCircleHeight: firstCircleHeight)
+        circleStart = pictures.count
         appleFlagWasClear = false
         lastProgress = Date()
         lastPicture = Date()
         hud.pass = pass
+        hud.plan = project.circlePlan
+        hud.turnTo = pass
         hud.covered = progress.covered
         hud.percent = nil
         hints = HintFilter()
@@ -212,7 +242,6 @@ final class ScanDriver {
         log?.add("circle complete", detail: whom, numbers: ["percent": Double(progress.percent)])
         let pass = progress.pass
         if pass != .extra { project.completedCircles.insert(pass) }
-        if pass == .flipped { project.bottomSkippedOnPurpose = false }
         project.save()
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         moveOn()
@@ -228,20 +257,15 @@ final class ScanDriver {
     private func moveOn() {
         guard let session, session.state == .capturing else { return }
         rememberPercent()
-        if lightCameOnByItself {
-            // On until the end of the circle, not for the whole scan.
-            lightCameOnByItself = false
-            switchLightOff()
-            log?.add("torch", detail: "off at the end of the circle")
-        }
         if progress.pass == .around { firstCircleHeight = progress.middleHeight }
         switch progress.pass.next(done: project.completedCircles,
                                   bottomSkippedOnPurpose: project.bottomSkippedOnPurpose) {
         case nil:
             hud.phase = .saving
             session.finish()
-        case .flipped:
+        case .some(let next) where next.isLyingDown || next == .flipped:
             session.pause()
+            hud.turnTo = next
             hud.phase = .turnOver
         case .some(let next):
             session.beginNewScanPass()
@@ -278,8 +302,8 @@ final class ScanDriver {
                 self.hud.phase = .circling
                 session.resume()
             },
-            turnedOver: { [weak self] in self?.turnedOver() },
-            cannotTurnOver: { [weak self] in self?.cannotTurnOver() },
+            turned: { [weak self] in self?.turned() },
+            cannotLieDown: { [weak self] in self?.cannotLieDown() },
             finish: { [weak self] in
                 self?.log?.add("button", detail: "stop")
                 self?.finishAndKeep()
@@ -299,22 +323,32 @@ final class ScanDriver {
         if !found { note(t("The phone does not see the object yet. Put it in the middle of the picture, hold still, and tap again.")) }
     }
 
-    private func turnedOver() {
+    private func turned() {
         guard let session else { return }
-        log?.add("button", detail: "turned over")
+        log?.add("button", detail: "lying down")
         // Begin while still paused, as Apple describes for the flip. The
         // session then asks for the object and its box again.
         session.beginNewScanPassAfterFlip()
-        setCircle(.flipped)
+        setCircle(hud.turnTo)
         hud.phase = .starting
         session.resume()
     }
 
-    private func cannotTurnOver() {
-        log?.add("button", detail: "cannot be turned over")
+    /// From the turn screen (paused) or when a continued scan starts with a
+    /// lying circle (nothing taken yet).
+    private func cannotLieDown() {
+        guard let session else { return }
+        log?.add("button", detail: "cannot lie down")
         project.bottomSkippedOnPurpose = true
         project.save()
-        finishAndKeep()
+        if hud.turnTo == .otherSide { finishAndKeep(); return }
+        if session.isPaused {
+            // It still stands where it stood: the same box, no new search.
+            session.beginNewScanPass()
+            hud.phase = .starting
+            session.resume()
+        }
+        setCircle(ScanPass.first(done: project.completedCircles, bottomSkippedOnPurpose: true))
     }
 
     private func finishAndKeep() {
@@ -330,50 +364,49 @@ final class ScanDriver {
         }
     }
 
-    /// The brightness the camera wrote into the newest picture.
-    private func measureNewestPicture() {
+    /// What the camera wrote into the pictures not read yet: the brightness,
+    /// and where the phone stood. Only the header is read, not the picture.
+    private func readNewPictures() {
         guard let folder = folders?.imagesURL else { return }
+        let unread = pictures.indices.filter { pictures[$0].position == nil }.suffix(6)
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(500))   // let it be written
-            let value = await Task.detached { () -> Double? in
+            let read = await Task.detached { () -> [(index: Int, header: PictureHeader)] in
                 let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
                     .filter(CaptureFolders.isPicture).sorted()
-                for name in names.suffix(2).reversed() {
-                    guard let source = CGImageSourceCreateWithURL(folder.appendingPathComponent(name) as CFURL, nil),
-                          let all = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-                          let exif = all[kCGImagePropertyExifDictionary] as? [CFString: Any],
-                          let value = exif[kCGImagePropertyExifBrightnessValue] as? Double else { continue }
-                    return value
+                return unread.filter { $0 < names.count }.compactMap { index in
+                    PictureHeader(folder.appendingPathComponent(names[index])).map { (index, $0) }
                 }
-                return nil
             }.value
-            guard let self, let value else { return }
-            self.light.addPicture(brightness: value, at: Date().timeIntervalSinceReferenceDate)
-            self.log?.add("brightness", numbers: ["value": (value * 100).rounded() / 100])
+            self?.take(read)
         }
     }
 
-    /// Nothing from Apple says whether the light may be on during a scan.
-    /// So it only comes on by itself on a phone where it was seen to work:
-    /// on, with pictures still coming in (see switchLightOn).
-    private static var lightProven: Bool {
-        get { UserDefaults.standard.bool(forKey: "lightProvenInScan") }
-        set { UserDefaults.standard.set(newValue, forKey: "lightProvenInScan") }
+    private func take(_ read: [(index: Int, header: PictureHeader)]) {
+        for (index, header) in read where index < pictures.count {
+            pictures[index].position = header.position
+            pictures[index].direction = header.direction
+        }
+        if let value = read.last?.header.brightness {
+            light.addPicture(brightness: value, at: Date().timeIntervalSinceReferenceDate)
+            log?.add("brightness", numbers: ["value": (value * 100).rounded() / 100])
+        }
+        // The real places replace the estimate for this circle.
+        let circle = Array(pictures.dropFirst(circleStart))
+        guard hud.phase == .circling, circle.contains(where: { $0.position != nil }) else { return }
+        let estimate = progress.percent
+        progress.replace(with: PicturePlaces.places(circle))
+        log?.add("real places", numbers: ["estimate": Double(estimate), "percent": Double(progress.percent),
+                                          "read": Double(circle.filter { $0.position != nil }.count),
+                                          "pictures": Double(circle.count)])
     }
 
-    private func switchLightOnByItself() {
-        guard Self.lightProven, lightWatch == nil else { return }
-        log?.add("torch", detail: "on by itself")
-        lightCameOnByItself = true
-        note(t("It stayed dark, so the phone's light came on. You can switch it off."))
-        switchLightOn()
-    }
-
+    /// Only by hand. Apple asks for even light, and a light that moves with
+    /// the phone moves the shadows; it may only come on by itself once real
+    /// pictures show that it does no harm.
     private func toggleTorch() {
         let wanted = !hud.torchOn
         log?.add("button", detail: wanted ? "light on" : "light off")
-        lightCameOnByItself = false
-        lightRefused = !wanted
         if wanted { switchLightOn() } else { switchLightOff() }
     }
 
@@ -391,7 +424,7 @@ final class ScanDriver {
         hud.torchOn = true
         let shotsBefore = shots
         lightWatch = Task { [weak self] in
-            var tries = 0, lostSeconds = 0.0, waitingForPicture = 0.0
+            var worked = false, tries = 0, lostSeconds = 0.0, waitingForPicture = 0.0
             for step in 0..<40 {                         // 20 seconds
                 guard let self, let session = self.session, !Task.isCancelled else { return }
                 if !Torch.isOn {
@@ -406,8 +439,8 @@ final class ScanDriver {
                 waitingForPicture = self.lastOwnShutter > self.lastPicture ? waitingForPicture + 0.5 : 0
                 if lostSeconds >= 3 { self.lightFailed("tracking stopped"); return }
                 if waitingForPicture >= 6 { self.lightFailed("pictures stopped"); return }
-                if step >= 10, self.shots >= shotsBefore + 3, Torch.isOn, !Self.lightProven {
-                    Self.lightProven = true
+                if step >= 10, self.shots >= shotsBefore + 3, Torch.isOn, !worked {
+                    worked = true
                     self.log?.add("torch", detail: "works during the scan")
                 }
             }
@@ -418,12 +451,16 @@ final class ScanDriver {
     private func lightFailed(_ why: String) {
         log?.add("torch", detail: "off again: \(why)")
         switchLightOff()
-        lightRefused = true
-        lightCameOnByItself = false
         note(t("The phone does not allow its light in a scan. Use a lamp."))
     }
 
     // MARK: pictures into the project
+
+    /// Saved with every picture, so it is there even if the app is closed.
+    private func saveCircles() {
+        guard let folders, let data = try? JSONEncoder().encode(CircleList(circles: circles)) else { return }
+        try? data.write(to: folders.folderURL.appendingPathComponent(CircleList.fileName), options: .atomic)
+    }
 
     private func finished() {
         guard let folders else { return }

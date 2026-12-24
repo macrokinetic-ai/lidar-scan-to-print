@@ -33,7 +33,9 @@ public struct CircleProgress: Codable, Sendable {
         self.pass = pass
         covered = Array(repeating: false, count: Self.sectorCount)
         switch pass {
-        case .around: heights = 0...50
+        // One standing circle must also see the top.
+        case .around: heights = 12...55
+        case .oneSide, .otherSide: heights = 5...50
         case .higher:
             let low = min(55, max(35, (firstCircleHeight ?? 25) + 10))
             heights = low...78
@@ -70,6 +72,13 @@ public struct CircleProgress: Codable, Sendable {
             if !covered[index] { covered[index] = true; filled = true }
         }
         return filled
+    }
+
+    /// Start again from a better list of the same pictures.
+    public mutating func replace(with places: [(azimuthDeg: Double, elevationDeg: Double)]) {
+        covered = Array(repeating: false, count: Self.sectorCount)
+        usedHeights = []
+        for place in places { addPicture(azimuthDeg: place.azimuthDeg, elevationDeg: place.elevationDeg) }
     }
 
     /// The way to the nearest missing part, in degrees to walk while facing

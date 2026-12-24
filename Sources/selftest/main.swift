@@ -459,6 +459,14 @@ runCase("text: Traditional Chinese for every check and every phrase") { t in
     for result in TextScenarios.all() { t.check(result.passed, result.name) }
 }
 
+runCase("capture: progress from the positions in the pictures") { t in
+    for result in CaptureScenarios.realPlaces() { t.check(result.passed, result.name) }
+}
+
+runCase("mac: stand cut, outlines, joining two positions, up, scan sheet") { t in
+    for result in RebuildScenarios.all() { t.check(result.passed, result.name) }
+}
+
 runCase("enough-to-print: a bottom skipped on purpose needs 2 passes, nothing else is eased") { t in
     for result in CaptureScenarios.skippedBottom() { t.check(result.passed, result.name) }
 }
@@ -521,6 +529,14 @@ await runAsyncCase("transfer: pair with the right code, upload, wrong code refus
                                         bottomSkippedOnPurpose: skipped, timeout: 10)
         }
         t.checkEqual(choices, [false, true], "bottom choice at the build")
+        // A model that failed on the Mac comes back with its report; a build
+        // that never ran is an error.
+        server.buildHandler = { _, _, _, _ in (false, "FAIL", "{}") }
+        let failed = try client.requestBuild(token: token, projectName: "proj-1", longestMM: 60, detail: "full", timeout: 10)
+        t.checkEqual(failed, "{}", "the report of a failed model")
+        server.buildHandler = { _, _, _, _ in (false, "no images", nil) }
+        t.check((try? client.requestBuild(token: token, projectName: "proj-1", longestMM: 60, detail: "full", timeout: 10)) == nil,
+                "a build that did not run was not an error")
         // What an app from before this field sends still decodes.
         let oldRequest = #"{"buildRequest":{"token":"t","projectName":"p","longestMM":60,"detail":"full"}}"#
         let decoded = try JSONDecoder().decode(TransferMessage.self, from: Data(oldRequest.utf8))

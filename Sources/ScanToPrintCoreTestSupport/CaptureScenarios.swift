@@ -163,22 +163,30 @@ public enum CaptureScenarios {
         }
         check("a new scan starts at circle 1", first([]) == .around)
         check("a continued scan starts at the missing circle",
-              first([.around]) == .higher && first([.around, .higher]) == .flipped)
+              first([.around]) == .oneSide && first([.around, .oneSide]) == .otherSide)
         check("a circle left unfinished in the middle is asked for first",
-              first([.higher, .flipped]) == .around && first([.around, .flipped]) == .higher)
-        check("a complete scan gets one extra circle", first([.around, .higher, .flipped]) == .extra)
-        check("an object that cannot be turned is not asked to turn first",
-              first([.around, .higher], skipped: true) == .extra)
-        check("a full scan is around, higher, flipped, finish",
-              next(.around, [.around]) == .higher && next(.higher, [.around, .higher]) == .flipped
-              && next(.flipped, [.around, .higher, .flipped]) == nil)
+              first([.oneSide, .otherSide]) == .around && first([.around, .otherSide]) == .oneSide)
+        check("a complete scan gets one extra circle", first([.around, .oneSide, .otherSide]) == .extra)
+        check("an object that cannot lie down gets a higher circle, then an extra one",
+              first([.around], skipped: true) == .higher && first([.around, .higher], skipped: true) == .extra)
+        check("a full scan is standing, one side, other side, finish",
+              next(.around, [.around]) == .oneSide && next(.oneSide, [.around, .oneSide]) == .otherSide
+              && next(.otherSide, [.around, .oneSide, .otherSide]) == nil)
         check("moving on from an unfinished circle still goes forward",
-              next(.around, []) == .higher && next(.higher, []) == .flipped && next(.flipped, []) == nil)
+              next(.around, []) == .oneSide && next(.oneSide, []) == .otherSide && next(.otherSide, []) == nil)
         check("a circle already done is not asked for again",
-              next(.around, [.around, .higher]) == .flipped && next(.around, [.around, .higher, .flipped]) == nil)
-        check("a skipped bottom finishes after circle 2", next(.higher, [.around, .higher], skipped: true) == nil)
-        check("an extra circle in a complete scan finishes", next(.extra, [.around, .higher, .flipped]) == nil)
-        check("an extra circle without the bottom offers the flip", next(.extra, [.around, .higher]) == .flipped)
+              next(.around, [.around, .oneSide]) == .otherSide && next(.around, [.around, .oneSide, .otherSide]) == nil)
+        check("cannot lie down: standing, higher, finish", next(.around, [.around], skipped: true) == .higher
+              && next(.higher, [.around, .higher], skipped: true) == nil)
+        check("one side but not the other: that is the whole scan",
+              ScanPass.plan(done: [.around, .oneSide], bottomSkippedOnPurpose: true) == [.around, .oneSide]
+              && first([.around, .oneSide], skipped: true) == .extra)
+        check("an extra circle in a complete scan finishes", next(.extra, [.around, .oneSide, .otherSide]) == nil)
+        check("only both sides, or upside down, show the bottom", ScanPass.sawBottom([.oneSide, .otherSide])
+              && ScanPass.sawBottom([.flipped]) && !ScanPass.sawBottom([.around, .higher, .oneSide]))
+        check("an old finished scan stays finished", first([.around, .higher, .flipped]) == .extra
+              && next(.extra, [.around, .higher, .flipped]) == nil)
+        check("an old scan with two standing circles goes on lying down", first([.around, .higher]) == .oneSide)
         check("old projects keep their count", ScanPass.fromOldCount(0).isEmpty
               && ScanPass.fromOldCount(2) == [.around, .higher] && ScanPass.fromOldCount(3).count == 3)
         return results
@@ -204,7 +212,7 @@ public enum CaptureScenarios {
         check("a picture every 15 degrees = 100%", ring(15).percent == 100 && ring(15).isComplete)
         check("half a circle is about half", (50...58).contains(ring(15, to: 180).percent))
         check("the same spot again adds nothing", ring(0.05, to: 1).percent == ring(2, to: 1).percent)
-        check("a wrong height does not count", ring(15, height: 70).percent == 0 && ring(15, height: -20).percent == 0)
+        check("a wrong height does not count", ring(15, height: 5).percent == 0 && ring(15, height: -20).percent == 0)
         check("angles below 0 and over 360 are the same circle",
               ring(15, from: -360, to: 0).isComplete && ring(15, from: 720, to: 1080).isComplete)
 
@@ -240,6 +248,47 @@ public enum CaptureScenarios {
         return results
     }
 
+    /// A walk whose object is NOT where the phone points: the motion sensor
+    /// is wrong then, the positions in the pictures are right.
+    public static func realPlaces() -> [Result] {
+        var results: [Result] = []
+        func check(_ name: String, _ passed: Bool) { results.append((name, passed)) }
+        func angle(_ a: Double, _ b: Double) -> Double { abs((a - b + 540).truncatingRemainder(dividingBy: 360) - 180) }
+        let object = Vec3(0.3, -0.4, -0.2), compass = 77.0
+        func picture(_ azimuth: Double, wobble: Double, read: Bool = true) -> PicturePlaces.Picture {
+            let a = azimuth * .pi / 180, e = 30.0 * .pi / 180
+            let out = Vec3(cos(e) * cos(a), sin(e), -cos(e) * sin(a))
+            let b = a + wobble * .pi / 180
+            let look = Vec3(cos(e) * cos(b), sin(e), -cos(e) * sin(b)) * -1
+            return .init(looked: (azimuth + wobble + compass, 30), position: read ? object + out * 0.35 : nil,
+                         direction: read ? look : nil)
+        }
+        let angles = stride(from: 0.0, to: 300, by: 12).map { $0 }
+        let walk = angles.enumerated().map { picture($1, wobble: $0 % 2 == 0 ? 9 : -9) }
+        let places = PicturePlaces.places(walk)
+        let worst = zip(places, angles).map { max(angle($0.azimuthDeg, $1 + compass), abs($0.elevationDeg - 30)) }.max() ?? 99
+        check("real places are right where the sensor is 9 degrees off (worst \(worst))", worst < 2)
+        check("too few pictures: the sensor counts", PicturePlaces.places(Array(walk.prefix(3))).map(\.azimuthDeg)
+              == walk.prefix(3).map { $0.looked!.azimuthDeg })
+        check("no positions in the files: the sensor counts",
+              PicturePlaces.places(angles.map { picture($0, wobble: 0, read: false) }).count == angles.count)
+        var one = walk; one[5].position = nil
+        check("a picture not read yet keeps its sensor place", PicturePlaces.places(one).count == walk.count)
+        check("standing still says nothing about the middle",
+              PicturePlaces.centre((0..<9).map { _ in (position: Vec3(0, 0, 1), direction: Vec3(0, 0, -1)) }) == nil)
+        // A header from the first real scan.
+        let header = PicturePlaces.read(position: [0.224396, -0.01432, -0.053545], rotation: [
+            0.55902, 0.434504, -0.706189, 0.016395, -0.857324, -0.514516, -0.828992, 0.276046, -0.486385])
+        check("a real header: the phone looks down and at the object",
+              header.map { $0.direction.distance(to: Vec3(-0.706189, -0.514516, -0.486385)) < 1e-9 } ?? false)
+        check("a broken header is not used", PicturePlaces.read(position: [0, 0, 0], rotation: [1, 2, 3]) == nil)
+        var p = CircleProgress(pass: .around)
+        p.addPicture(azimuthDeg: 100, elevationDeg: 30)
+        p.replace(with: [(200, 30)])
+        check("the estimate is replaced, not added to", !p.isCovered(azimuthDeg: 100) && p.isCovered(azimuthDeg: 200))
+        return results
+    }
+
     public static func hints() -> [Result] {
         var results: [Result] = []
         func check(_ name: String, _ passed: Bool) { results.append((name, passed)) }
@@ -253,6 +302,7 @@ public enum CaptureScenarios {
         check("too fast / close / far / dark", hint(.init(tooFast: true)) == .slower && hint(.init(tooClose: true)) == .further
               && hint(.init(tooFar: true)) == .closer && hint(.init(tooDark: true)) == .moreLight)
         check("too high and too low", hint(el: 65) == .lower && hint(el: -5) == .higher)
+        check("lying down: lower is allowed", CircleProgress(pass: .oneSide).heights.contains(8) && !p.heights.contains(8))
         check("this side is done: point the way", hint(az: 160) == .goRight && hint(az: 20) == .goLeft)
         check("stuck at a missing part = hold still", hint(stuck: 9) == .holdStill)
         check("no motion data: no made-up direction", hint(az: nil, el: nil, stuck: 9) == .keepGoing)

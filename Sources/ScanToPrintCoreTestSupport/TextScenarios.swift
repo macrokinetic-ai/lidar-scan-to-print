@@ -67,7 +67,7 @@ public enum TextScenarios {
     }
 
     static func checkKeys() -> Set<String> {
-        var keys = Set(CheckText.sideKeys)
+        var keys = Set(CheckText.sideKeys + CheckText.MacAdvice.allCases.map(\.rawValue))
         let names = ["scan passes", "usable pictures", "blur", "light", "bottom", "low-angle pictures", "all sides seen",
                      "under side seen all round", "closed mesh", "manifold", "size against entered"]
         for name in names {

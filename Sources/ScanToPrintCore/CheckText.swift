@@ -50,10 +50,10 @@ public enum CheckText {
         case "bottom":
             if measured >= 1 { return Reason("The bottom is scanned") }
             return check.passed ? Reason("Not scanned, because you chose that. Its shape is a guess")
-                : Reason("Not scanned yet. Turn the object upside down for circle 3")
+                : Reason("Not scanned yet. Lay the object on one side, then on its other side")
         case "low-angle pictures", "under side seen all round":
             return check.passed ? Reason("%lld pictures from below", number)
-                : Reason("Not seen all the way around (%lld pictures from below). Do circle 3 again", number)
+                : Reason("Not seen all the way around (%lld pictures from below). Do the circles with the object on its side again", number)
         case "all sides seen":
             return check.passed ? Reason("The biggest gap in the circle is %lld°", number)
                 : Reason("One part was never photographed (a gap of %lld°)", number)
@@ -69,6 +69,15 @@ public enum CheckText {
                 : Reason("The scan says %1$.1f mm, but you typed %2$.1f mm. Measure again", .millimetres(measured), .millimetres(bar))
         default: return Reason(check.reason)
         }
+    }
+
+    public enum MacAdvice: String, CaseIterable, Sendable {
+        case passed = "The model passed every check on the Mac."
+        case notChecked = "The Mac could not check the model. Open the details below."
+        case addMarks = "The pictures did not fit together: the object looks too much alike on all sides. Stick on small pieces of paper tape with different pen marks, on every side, and scan again."
+        case sidesMissing = "Some sides are missing in the pictures. Go on with this scan and walk every circle all the way around."
+        case holes = "The model has holes. That happens at shiny, clear or one-colour places. Stick on small pieces of paper tape with pen marks, and scan again."
+        case other = "The model did not pass every check on the Mac. Open the details below."
     }
 
     /// Every side name MeshTopology and CoverageCheck can give.

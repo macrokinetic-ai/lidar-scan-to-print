@@ -7,12 +7,18 @@ import ScanToPrintCore
 /// ScanHint (ScanToPrintCore), from Apple's feedback and the phone's angle.
 enum GuidanceText {
 
-    static func circleName(_ pass: ScanPass) -> String {
+    static func circleName(_ pass: ScanPass, in plan: [ScanPass]) -> String {
+        guard let index = plan.firstIndex(of: pass) else { return t("One extra circle") }
+        return t("Circle %1$lld of %2$lld: %3$@", index + 1, plan.count, position(pass))
+    }
+
+    static func position(_ pass: ScanPass) -> String {
         switch pass {
-        case .around: return t("Circle 1 of 3")
-        case .higher: return t("Circle 2 of 3, from higher up")
-        case .flipped: return t("Circle 3 of 3, upside down")
-        case .extra: return t("One extra circle")
+        case .around, .extra: return t("standing")
+        case .higher: return t("from higher up")
+        case .flipped: return t("upside down")
+        case .oneSide: return t("on one side")
+        case .otherSide: return t("on its other side")
         }
     }
 

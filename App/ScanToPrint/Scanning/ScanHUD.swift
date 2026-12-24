@@ -10,6 +10,9 @@ struct ScanHUDState {
     enum Phase { case starting, place, box, circling, paused, turnOver, saving }
     var phase = Phase.starting
     var pass = ScanPass.around
+    var plan: [ScanPass] = [.around, .oneSide, .otherSide]
+    /// What the person is asked to do on the turn screen.
+    var turnTo = ScanPass.oneSide
     /// nil = the phone gives no motion data, so there is no honest number.
     var percent: Int?
     var covered: [Bool] = Array(repeating: false, count: CircleProgress.sectorCount)
@@ -32,8 +35,8 @@ struct ScanHUDActions {
     var circleDone: () -> Void = {}
     var pause: () -> Void = {}
     var resume: () -> Void = {}
-    var turnedOver: () -> Void = {}
-    var cannotTurnOver: () -> Void = {}
+    var turned: () -> Void = {}
+    var cannotLieDown: () -> Void = {}
     var finish: () -> Void = {}
     var torch: () -> Void = {}
 }
@@ -82,8 +85,8 @@ struct ScanHUD: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    ThreeCircles(current: state.pass, color: model.skin.accentColor)
-                    Text(GuidanceText.circleName(state.pass))
+                    CirclePictures(plan: state.plan, current: state.pass, color: model.skin.accentColor)
+                    Text(GuidanceText.circleName(state.pass, in: state.plan))
                         .font(model.skin.font(.caption))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -116,8 +119,8 @@ struct ScanHUD: View {
         switch state.phase {
         case .starting: return t("Getting ready...")
         case .place:
-            return state.pass == .flipped
-                ? t("Upside down on the table? Point the phone at it and tap.")
+            return state.pass.isLyingDown
+                ? t("Lay it on its side. Point the phone at it and tap.")
                 : t("Put it straight on the table. Point the phone at it and tap.")
         case .box: return t("The box must hold the whole object and nothing else. Drag its sides if needed.")
         case .circling: return GuidanceText.text(state.hint, pass: state.pass)
@@ -133,6 +136,7 @@ struct ScanHUD: View {
         switch state.phase {
         case .place:
             BigButton(t("Find the object")) { actions.findObject() }
+            if state.pass.isLyingDown { quiet(cannotTitle) { actions.cannotLieDown() } }
             if state.pictures > 0 { quiet(t("Finish now and keep the pictures")) { actions.finish() } }
         case .box:
             BigButton(t("Start the circle")) { actions.startCircle() }
@@ -199,20 +203,27 @@ struct ScanHUD: View {
         .background(model.skin.backgroundColor)
     }
 
-    // MARK: turn over
+    // MARK: lay it down
+
+    private var cannotTitle: String {
+        state.turnTo == .otherSide || state.pass == .otherSide ? t("It cannot lie on that side") : t("It cannot lie down")
+    }
 
     private var turnOverCard: some View {
         ScrollView {
             VStack(spacing: 20) {
-                Image(systemName: "arrow.up.arrow.down.circle.fill")
-                    .font(.system(size: 64)).foregroundStyle(model.skin.accentColor)
-                Text(t("Now turn the object upside down"))
+                CirclePictures(plan: [state.turnTo], current: nil, color: model.skin.accentColor, size: 120)
+                Text(state.turnTo == .otherSide ? t("Now lay it on its other side") : t("Now lay the object on one side"))
                     .font(model.skin.font(.title)).multilineTextAlignment(.center)
-                Text(t("The phone cannot see the side it stands on. Turn it over, then walk one more circle. That is the last one."))
+                Text(state.turnTo == .otherSide
+                     ? t("The same once more. This is the last circle.")
+                     : t("The phone cannot see the side it stands on. Lay it down, on page 2 of the scan sheet if you use one. Then walk around it again."))
                     .font(model.skin.font()).multilineTextAlignment(.center)
-                BigButton(t("I turned it over")) { actions.turnedOver() }
-                quiet(t("It cannot be turned over")) { actions.cannotTurnOver() }
-                Text(t("Then the bottom is not scanned, and its shape in the print is a guess."))
+                BigButton(t("It is lying down")) { actions.turned() }
+                quiet(cannotTitle) { actions.cannotLieDown() }
+                Text(state.turnTo == .otherSide
+                     ? t("Then the scan ends here, and a part of the bottom in the print is a guess.")
+                     : t("Then circle 2 is from higher up. The bottom is not scanned, and its shape in the print is a guess."))
                     .font(model.skin.font(.caption)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             .padding(24)
@@ -223,16 +234,17 @@ struct ScanHUD: View {
     }
 }
 
-/// The three circles as small pictures: phone level with the object, phone
-/// higher, object upside down. The one being walked is coloured.
-struct ThreeCircles: View {
+/// The circles as small pictures: how the object lies on the table, and
+/// how high the phone is. The one being walked is coloured.
+struct CirclePictures: View {
+    var plan: [ScanPass] = [.around, .oneSide, .otherSide]
     let current: ScanPass?
     let color: Color
     var size: CGFloat = 26
 
     var body: some View {
         HStack(spacing: size / 5) {
-            ForEach([ScanPass.around, .higher, .flipped], id: \.rawValue) { pass in
+            ForEach(plan, id: \.rawValue) { pass in
                 Canvas { context, area in draw(pass, in: area, &context) }
                     .frame(width: size, height: size)
             }
@@ -244,21 +256,34 @@ struct ThreeCircles: View {
         let on = current == nil || current == pass
         let ink = GraphicsContext.Shading.color(on ? color : .gray.opacity(0.45))
         let w = area.width, h = area.height
-        // The object: a cone, so upside down is easy to see.
-        let up = pass != .flipped
-        var cone = Path()
-        cone.move(to: CGPoint(x: w * 0.30, y: up ? h * 0.42 : h * 0.86))
-        cone.addLine(to: CGPoint(x: w * 0.12, y: up ? h * 0.86 : h * 0.42))
-        cone.addLine(to: CGPoint(x: w * 0.48, y: up ? h * 0.86 : h * 0.42))
-        cone.closeSubpath()
-        context.fill(cone, with: ink)
+        // The object: a peg with a head and a foot, so its position is easy
+        // to see. Drawn standing, then turned around its middle.
+        let turn: Double = switch pass {
+        case .oneSide: -90
+        case .otherSide: 90
+        case .flipped: 180
+        default: 0
+        }
+        // Lying, it is lower: its middle sits half its width above the table.
+        let middle = CGPoint(x: w * 0.31, y: pass.isLyingDown ? h * 0.76 : h * 0.62)
+        var object = context
+        object.translateBy(x: middle.x, y: middle.y)
+        object.rotate(by: .degrees(turn))
+        object.fill(Path(ellipseIn: CGRect(x: -w * 0.11, y: -h * 0.28, width: w * 0.22, height: h * 0.22)), with: ink)
+        var skirt = Path()
+        skirt.move(to: CGPoint(x: -w * 0.05, y: -h * 0.08))
+        skirt.addLine(to: CGPoint(x: w * 0.05, y: -h * 0.08))
+        skirt.addLine(to: CGPoint(x: w * 0.14, y: h * 0.28))
+        skirt.addLine(to: CGPoint(x: -w * 0.14, y: h * 0.28))
+        skirt.closeSubpath()
+        object.fill(skirt, with: ink)
         // The table.
-        context.fill(Path(CGRect(x: 0, y: h * 0.90, width: w * 0.62, height: h * 0.06)), with: ink)
+        context.fill(Path(CGRect(x: 0, y: h * 0.91, width: w * 0.66, height: h * 0.05)), with: ink)
         // The phone, tilted to look at it.
         let high = pass == .higher
         var phone = context
-        phone.translateBy(x: w * (high ? 0.72 : 0.84), y: h * (high ? 0.20 : 0.55))
-        phone.rotate(by: .degrees(high ? 50 : 12))
+        phone.translateBy(x: w * (high ? 0.72 : 0.86), y: h * (high ? 0.16 : 0.42))
+        phone.rotate(by: .degrees(high ? 50 : 22))
         phone.fill(Path(roundedRect: CGRect(x: -w * 0.07, y: -h * 0.18, width: w * 0.14, height: h * 0.36),
                         cornerRadius: w * 0.04), with: ink)
     }

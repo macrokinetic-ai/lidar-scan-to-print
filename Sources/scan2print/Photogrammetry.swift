@@ -2,6 +2,7 @@
 // Copyright (C) 2026 MacroKinetic MediaTech Limited
 import Foundation
 import RealityKit
+import CoreVideo
 import ModelIO
 import ScanToPrintCore
 
@@ -50,37 +51,142 @@ enum Photogrammetry {
         return false
     }
 
-    static func imageCount(in directory: String) -> Int {
-        let fm = FileManager.default
+    /// Hidden files are skipped: a drive that is not a Mac's own format
+    /// keeps a "._name.HEIC" beside every picture.
+    static func pictures(in directory: String) -> [URL] {
         let exts: Set<String> = ["jpg", "jpeg", "png", "heic", "heif", "tiff", "dng"]
-        let names = (try? fm.contentsOfDirectory(atPath: directory)) ?? []
-        return names.filter { exts.contains(($0 as NSString).pathExtension.lowercased()) }.count
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
+        return names.filter { !$0.hasPrefix(".") && exts.contains(($0 as NSString).pathExtension.lowercased()) }
+            .sorted().map { URL(fileURLWithPath: directory).appendingPathComponent($0) }
     }
 
-    /// Rebuild `imagesDirectory` into a USDZ/OBJ at `outputURL`. Blocks until
+    static func imageCount(in directory: String) -> Int { pictures(in: directory).count }
+
+    struct Solved {
+        var poses: [String: CameraPose]
+        var gravity: [String: Vec3]     // as stored in the pictures that have it
+    }
+
+    /// The engine leaves about 350 MB per rebuild in the temporary folder and
+    /// never removes it (seen on macOS 26; no setting moves it).
+    private static var engineTemp: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("com.apple.coreoc.Photogrammetry")
+    }
+
+    private static func engineFolders() -> Set<String> {
+        Set((try? FileManager.default.contentsOfDirectory(atPath: engineTemp.path)) ?? [])
+    }
+
+    /// Exactly one new folder = ours. More = another program rebuilds at the
+    /// same time, and then nothing is removed.
+    private static func removeEngineFolder(notIn before: Set<String>) {
+        let new = engineFolders().subtracting(before)
+        guard new.count == 1, let name = new.first, UUID(uuidString: name) != nil else { return }
+        try? FileManager.default.removeItem(at: engineTemp.appendingPathComponent(name))
+    }
+
+    /// The object's outline for one picture: a model of it, and where the
+    /// picture was taken from in that model's frame.
+    struct Outline {
+        var mesh: Mesh
+        var pose: CameraPose
+    }
+
+    @available(macOS 15.0, *)
+    private static func sample(_ url: URL, id: Int, outlines: [String: Outline]?, names: ResultBox) -> PhotogrammetrySample? {
+        let name = url.lastPathComponent
+        guard let read = try? PhotogrammetrySample(contentsOf: url) else {
+            FileHandle.standardError.write(Data("  cannot read \(name)\n".utf8))
+            return nil
+        }
+        if let g = read.gravity { names.setGravity(Vec3(g.x, g.y, g.z), name: name) }
+        guard let outlines else {
+            names.setName(name, id: read.id)
+            return read
+        }
+        guard let outline = outlines[name], let lens = lens(of: read) else { return nil }
+        // Only the picture and its lens: the phone's own position and
+        // gravity are for the room, and the object was moved in the room.
+        var out = PhotogrammetrySample(id: id, image: read.image)
+        out.metadata = read.metadata
+        out.objectMask = maskBuffer(Silhouette.draw(outline.mesh, pose: outline.pose, lens: lens,
+                                                    margin: max(2, lens.width / 1000)),
+                                    width: lens.width, height: lens.height)
+        names.setName(name, id: id)
+        return out
+    }
+
+    @available(macOS 15.0, *)
+    static func lens(of sample: PhotogrammetrySample) -> Lens? {
+        let w = CVPixelBufferGetWidth(sample.image), h = CVPixelBufferGetHeight(sample.image)
+        if let k = sample.camera?.intrinsics, k.columns.0.x > 0 {
+            return Lens(focal: Double(k.columns.0.x), centreX: Double(k.columns.2.x),
+                        centreY: Double(k.columns.2.y), width: w, height: h)
+        }
+        let exif = sample.metadata["{Exif}"] as? [String: Any]
+        func number(_ key: String) -> Double? { (exif?[key] as? NSNumber)?.doubleValue }
+        // Exact, but only right while the picture has its first size.
+        if let mm = number("FocalLength"), let perCM = number("FocalPlaneXResolution"), mm > 0, perCM > 0,
+           number("FocalPlaneResolutionUnit") == 3, number("PixelXDimension") == Double(w) {
+            return Lens(focal: mm / 10 * perCM, centreX: Double(w) / 2, centreY: Double(h) / 2, width: w, height: h)
+        }
+        guard let focal35 = (exif?["FocalLenIn35mmFilm"] as? NSNumber)?.doubleValue, focal35 > 0 else { return nil }
+        return Lens(focal35: focal35, width: w, height: h)
+    }
+
+    private static func maskBuffer(_ mask: [UInt8], width: Int, height: Int) -> CVPixelBuffer? {
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_OneComponent8,
+                            [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
+        guard let buffer else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+        let step = CVPixelBufferGetBytesPerRow(buffer)
+        mask.withUnsafeBytes { from in
+            for row in 0..<height { memcpy(base + row * step, from.baseAddress! + row * width, width) }
+        }
+        return buffer
+    }
+
+    /// Rebuild `pictures` into a USDZ/OBJ at `outputURL`. Blocks until
     /// the session finishes (this is a command line tool; there is no run
     /// loop to keep alive), printing progress to stdout.
     ///
-    /// Also requests the SOLVED camera poses (macOS 14+) and returns their
-    /// positions, still in the session's own Y-up world - the coverage
+    /// Also requests the SOLVED camera poses (macOS 14+) and returns them
+    /// by file name, still in the session's own Y-up world - the coverage
     /// check needs to know where the cameras really were, because Apple's
     /// engine closes unseen sides by itself (job 2, point 4). An empty
     /// array means poses were not available; `scan2print build` then falls
     /// back to a synthetic set's manifest.json.
     @available(macOS 12.0, *)
     @discardableResult
-    static func reconstruct(imagesDirectory: String, outputURL: URL, detail: Detail,
-                            progress: @escaping (Double) -> Void) throws -> [Vec3] {
+    static func reconstruct(pictures: [URL], outlines: [String: Outline]? = nil,
+                            outputURL: URL, detail: Detail,
+                            progress: @escaping (Double) -> Void) throws -> Solved {
         guard PhotogrammetrySession.isSupported else { throw Failure.unsupported }
-        let count = imageCount(in: imagesDirectory)
-        guard count > 0 else { throw Failure.noImages(imagesDirectory) }
+        guard !pictures.isEmpty else { throw Failure.noImages(outputURL.path) }
 
         var configuration = PhotogrammetrySession.Configuration()
         configuration.sampleOrdering = .unordered
         configuration.featureSensitivity = .normal
+        let before = engineFolders()
+        defer { removeEngineFolder(notIn: before) }
 
-        let session = try PhotogrammetrySession(input: URL(fileURLWithPath: imagesDirectory),
-                                                configuration: configuration)
+        let box = ResultBox()
+        // Read lazily: over a hundred 12-megapixel pictures do not fit in
+        // memory at once.
+        let session: PhotogrammetrySession
+        if #available(macOS 15.0, *) {
+            let samples = pictures.indices.lazy.compactMap { i -> PhotogrammetrySample? in
+                sample(pictures[i], id: i, outlines: outlines, names: box)
+            }
+            session = try PhotogrammetrySession(input: samples, configuration: configuration)
+        } else {
+            // An older Mac: the whole folder at once, no second step.
+            guard outlines == nil else { throw Failure.unsupported }
+            session = try PhotogrammetrySession(input: pictures[0].deletingLastPathComponent(), configuration: configuration)
+        }
         var requests: [PhotogrammetrySession.Request] = [
             .modelFile(url: outputURL, detail: detail.requestDetail),
         ]
@@ -89,7 +195,6 @@ enum Photogrammetry {
         }
 
         let done = DispatchSemaphore(value: 0)
-        let box = ResultBox()
 
         Task.detached {
             do {
@@ -99,8 +204,11 @@ enum Photogrammetry {
                         progress(fraction)
                     case .requestComplete(_, let result):
                         if #available(macOS 14.0, *), case .poses(let poses) = result {
-                            box.setPositions(poses.posesBySample.values.map {
-                                Vec3(Double($0.translation.x), Double($0.translation.y), Double($0.translation.z))
+                            box.setPoses(poses.posesBySample.mapValues {
+                                let q = $0.rotation.vector
+                                return CameraPose(position: Vec3(Double($0.translation.x), Double($0.translation.y),
+                                                                 Double($0.translation.z)),
+                                                  x: Double(q.x), y: Double(q.y), z: Double(q.z), w: Double(q.w))
                             })
                         }
                     case .requestError(let request, let error):
@@ -136,18 +244,26 @@ enum Photogrammetry {
         guard FileManager.default.fileExists(atPath: outputURL.path) else {
             throw Failure.noOutput(outputURL.path)
         }
-        return box.positions
+        return Solved(poses: box.posesByName, gravity: box.gravityByName)
     }
 
     /// Thread-safe mailbox between the outputs task and the caller.
     private final class ResultBox: @unchecked Sendable {
         private let lock = NSLock()
         private var _failure: Error?
-        private var _positions: [Vec3] = []
+        private var poses: [Int: CameraPose] = [:]
+        private var names: [Int: String] = [:]
+        private var gravity: [String: Vec3] = [:]
+        func setGravity(_ g: Vec3, name: String) { lock.lock(); gravity[name] = g; lock.unlock() }
+        var gravityByName: [String: Vec3] { lock.lock(); defer { lock.unlock() }; return gravity }
         func setFailure(_ error: Error) { lock.lock(); _failure = _failure ?? error; lock.unlock() }
-        func setPositions(_ p: [Vec3]) { lock.lock(); _positions = p; lock.unlock() }
+        func setPoses(_ p: [Int: CameraPose]) { lock.lock(); poses = p; lock.unlock() }
+        func setName(_ name: String, id: Int) { lock.lock(); names[id] = name; lock.unlock() }
         var failure: Error? { lock.lock(); defer { lock.unlock() }; return _failure }
-        var positions: [Vec3] { lock.lock(); defer { lock.unlock() }; return _positions }
+        var posesByName: [String: CameraPose] {
+            lock.lock(); defer { lock.unlock() }
+            return Dictionary(poses.compactMap { id, pose in (names[id] ?? "\(id)", pose) }, uniquingKeysWith: { a, _ in a })
+        }
     }
 
     /// PhotogrammetrySession on this macOS only writes USDZ (requesting a

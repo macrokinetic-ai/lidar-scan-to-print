@@ -40,16 +40,18 @@ struct GuideView: View {
     var onDone: (() -> Void)?
 
     private var steps: [(image: String, title: String, text: String)] {
-        [("cube", t("Put it straight on a table"),
-          t("Put the printed scan sheet under it: page 1 now, page 2 when it is upside down. Newspaper also works. Take it off any stand, or the stand becomes part of the model. Matt things scan best; shiny or clear things are hard.")),
+        [("hand.thumbsup", t("Will it scan well?"),
+          t("Good: matt, with colours or a pattern, about 5 to 30 cm. Hard: shiny or clear things, thin parts, fur, and anything that bends. One plain colour? Stick on small pieces of paper tape with pen marks first.")),
+         ("cube", t("Put it straight on a table"),
+          t("Put the printed scan sheet under it: page 1 when it stands, page 2 when it lies down. Newspaper also works. Take it off any stand, or the stand becomes part of the model.")),
          ("lightbulb", t("Light from all sides"),
           t("Switch on the room light, and try not to stand between the lamp and the object. The Light button uses the phone's own light.")),
          ("figure.walk", t("Circle 1: walk all the way around"),
           t("Slowly, about 30 cm away. The screen shows how much of the circle is done, and says where to go.")),
-         ("arrow.up.circle", t("Circle 2: the same, from higher up"),
-          t("Hold the phone higher and look down at it.")),
-         ("arrow.up.arrow.down.circle", t("Circle 3: turn it upside down"),
-          t("The phone cannot see the side it stands on. Turn it over and walk around once more. If it cannot be turned, you can skip this.")),
+         ("arrow.turn.up.left", t("Circle 2: lay it on one side"),
+          t("The phone cannot see the side it stands on. Lay it down and walk around it again.")),
+         ("arrow.turn.up.right", t("Circle 3: lay it on its other side"),
+          t("The same once more. If it cannot lie down, the app asks for one circle from higher up instead.")),
          ("pause.circle", t("You can stop at any time"),
           t("Press Pause. Your pictures are kept, and you can go on later."))]
     }
@@ -58,7 +60,7 @@ struct GuideView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(spacing: 10) {
-                    ThreeCircles(current: nil, color: model.skin.accentColor, size: 64)
+                    CirclePictures(current: nil, color: model.skin.accentColor, size: 64)
                     Text(t("One object, three circles around it. It takes a few minutes."))
                         .font(model.skin.font(.headline))
                         .foregroundStyle(model.skin.textColor)

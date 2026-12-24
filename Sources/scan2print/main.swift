@@ -14,6 +14,13 @@
 //       report.txt. --open then opens the 3MF in Bambu Studio (route 1).
 //       It NEVER sends anything to the printer.
 //
+//       Pictures of the object in another position (laid down or turned
+//       over) are found and joined by themselves (Rebuild.swift).
+//
+//   scan2print cuts <mesh>
+//       What a level cut would go through at each height, to choose
+//       --cut-below-mm for an object scanned on a stand.
+//
 //   scan2print check <mesh.obj|mesh.stl> --longest-mm 75 [-o outdir]
 //       The same clean/scale/check/write, starting from an existing mesh
 //       instead of photos (useful for testing, and for meshes from other
@@ -32,9 +39,11 @@ func usage() -> Never {
       scan2print check-photogrammetry
       scan2print build <project-folder> --longest-mm MM [--detail preview|reduced|medium|full|raw]
                  [--open] [--close-bottom] [--close-holes] [--bottom-skipped]
-                 [--raw-units-per-mm N]
+                 [--raw-units-per-mm N] [--cut-below-mm H] [--check-line-mm L]
+      scan2print cuts <mesh.obj|mesh.stl> [--raw-units-per-mm N]
       scan2print check <mesh.obj|mesh.stl> --longest-mm MM [-o OUTPUT-FOLDER]
                  [--close-bottom] [--close-holes] [--bottom-skipped] [--raw-units-per-mm N]
+                 [--cut-below-mm H]
 
     --longest-mm MM       the real longest side of the object, measured with a
                           ruler or caliper, in millimetres (this is what the
@@ -47,6 +56,16 @@ func usage() -> Never {
                           left out on purpose: missing pictures from below do not
                           fail the build, and the report says the bottom was not
                           scanned. Every other check stays as strict.
+    --cut-below-mm H      the object was scanned on a stand: remove everything
+                          lower than H mm above the lowest point, and close the
+                          cut flat. H is in the scan's own size. Look at
+                          `scan2print cuts <output>/rebuilt.obj` first: legs above
+                          a stand show as several separate faces. The report lists
+                          the flat places as made by the app, not measured.
+    --check-line-mm L     the scan sheet's 100 mm line, measured with a ruler, if
+                          the printer did not print it at exactly 100 mm. The
+                          sheet is only compared with --longest-mm in the report;
+                          the size you give always decides.
     --open                after a PASS, open the 3MF in Bambu Studio (route 1).
                           Never sends to the printer; you press Print there.
     """)
@@ -59,6 +78,8 @@ struct CommonOptions {
     var closeHoles = false
     var bottomSkipped = false
     var rawUnitsPerMM = 1000.0
+    var cutBelowMM: Double?
+    var checkLineMM = 100.0
     var detail = Photogrammetry.Detail.full
     var open = false
     var outputDir: String?
@@ -78,6 +99,14 @@ func parseOptions(_ args: [String]) -> CommonOptions {
         switch a {
         case "--longest-mm": options.longestMM = Double(value(a))
         case "--raw-units-per-mm": options.rawUnitsPerMM = Double(value(a)) ?? 1000.0
+        case "--cut-below-mm":
+            guard let height = Double(value(a)), height > 0 else { print("--cut-below-mm needs a height above 0"); usage() }
+            options.cutBelowMM = height
+        case "--check-line-mm":
+            guard let length = Double(value(a)), (50...150).contains(length) else {
+                print("--check-line-mm is the measured length of the sheet's 100 mm line"); usage()
+            }
+            options.checkLineMM = length
         case "--detail":
             let raw = value(a)
             guard let d = Photogrammetry.Detail(rawValue: raw) else {
@@ -97,6 +126,14 @@ func parseOptions(_ args: [String]) -> CommonOptions {
         i += 1
     }
     return options
+}
+
+func loadMesh(_ path: String) throws -> Mesh {
+    switch (path as NSString).pathExtension.lowercased() {
+    case "obj": return try OBJIO.load(path: path)
+    case "stl": return try STLIO.load(path: path)
+    default: print("unsupported input (use .obj or .stl): \(path)"); exit(2)
+    }
 }
 
 /// Coverage from a synthetic set's manifest.json (true angles, written by
@@ -119,19 +156,65 @@ func manifestCoverage(imagesDir: String, bottomSkipped: Bool) -> CoverageCheck.R
     return nil
 }
 
+/// Pictures -> model -> checks -> files. `build` and `serve` both use this.
+@available(macOS 12.0, *)
+func rebuildAndCheck(imagesDir: String, longestMM: Double, options: CommonOptions, outputDir: String,
+                     show: @escaping (String) -> Void) throws -> Int32 {
+    let built = try Rebuild.run(imagesDirectory: imagesDir, outputDirectory: outputDir, detail: options.detail,
+                                cutBelowMM: options.cutBelowMM, mmPerUnit: options.rawUnitsPerMM, show: show)
+    var options = options
+    if built.withoutStand { options.cutBelowMM = nil }
+    var coverage: CoverageCheck.Report?
+    if !built.cameras.isEmpty, let bb = built.mesh.boundingBox() {
+        coverage = CoverageCheck.check(positions: built.cameras, centre: (bb.min + bb.max) * 0.5,
+                                       bottomSkippedOnPurpose: options.bottomSkipped)
+        show("coverage: \(built.cameras.count) solved cameras, \(coverage!.lowAngleCount) from below")
+    } else if let fallback = manifestCoverage(imagesDir: imagesDir, bottomSkipped: options.bottomSkipped) {
+        coverage = fallback
+        show("coverage: no solved poses; using the synthetic set's manifest.json angles")
+    } else {
+        show("coverage: no camera poses and no manifest.json - coverage not checked")
+    }
+    return checkAndWrite(mesh: built.mesh, longestMM: longestMM, options: options,
+                         outputDir: outputDir, coverage: coverage, notes: built.notes,
+                         sheet: built.sheet.first, fromPhone: built.fromPhone, trouble: built.trouble)
+}
+
 /// Runs the shared check on a loaded mesh and writes STL + 3MF + report.json
 /// + report.txt into `outputDir`. Returns the process exit code
 /// (0 PASS, 1 FAIL, 2 error), same meaning as scan_to_print.py.
 func checkAndWrite(mesh: Mesh, longestMM: Double, options: CommonOptions, outputDir: String,
-                   coverage: CoverageCheck.Report? = nil) -> Int32 {
+                   coverage: CoverageCheck.Report? = nil, notes: [String] = [],
+                   sheet: ScanSheet.Reading? = nil, fromPhone: Bool = false,
+                   trouble: (text: String, certain: Bool)? = nil) -> Int32 {
     var checkOptions = MeshChecker.Options()
     checkOptions.rawUnitsPerMM = options.rawUnitsPerMM
     checkOptions.closeBottom = options.closeBottom
     checkOptions.closeHoles = options.closeHoles
 
+    var mesh = mesh
+    var standCut: ScanCheckReport.StandCut?
+    if let height = options.cutBelowMM {
+        do {
+            (mesh, _) = MeshCleanup.mergeDuplicateVertices(mesh, distance: checkOptions.mergeDistance)
+            let cut = try PlaneCut.removeBelow(height / options.rawUnitsPerMM, in: mesh)
+            mesh = cut.mesh
+            standCut = .init(heightMM: height, flatFaces: cut.faces.count)
+        } catch {
+            print("--cut-below-mm \(height): \(error)")
+            return 2
+        }
+    }
     var report = MeshChecker.check(mesh, longestMM: longestMM, options: checkOptions)
     // Fails the report when a side was never seen: no STL from guessed geometry.
     report.apply(coverage: coverage, bottomSkippedOnPurpose: options.bottomSkipped)
+    if let trouble { report.apply(trouble: trouble.text, certain: trouble.certain) }
+
+    if let sheet {
+        report.compare(sheet: sheet, checkLineMM: options.checkLineMM, mmPerUnit: options.rawUnitsPerMM, fromPhone: fromPhone)
+    }
+    report.standCut = standCut
+    report.notes = notes.isEmpty ? nil : notes
 
     let fm = FileManager.default
     try? fm.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
@@ -246,64 +329,45 @@ case "build":
     }
     let outputDir = options.outputDir ?? (project + "/output")
     try? FileManager.default.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
-    let rebuiltUSDZ = outputDir + "/rebuilt.usdz"
-    let rebuiltOBJ = outputDir + "/rebuilt.obj"
-    try? FileManager.default.removeItem(atPath: rebuiltUSDZ)
-    try? FileManager.default.removeItem(atPath: rebuiltOBJ)
-
-    print("rebuilding \(imageCount) images at detail '\(options.detail.rawValue)' (PhotogrammetrySession)...")
-    var cameraPositionsYUp: [Vec3] = []
     do {
-        if #available(macOS 12.0, *) {
-            var lastShown = -1
-            // USDZ out of the session, then OBJ via ModelIO: this macOS's
-            // PhotogrammetrySession refuses a .obj modelFile (invalidOutput).
-            cameraPositionsYUp = try Photogrammetry.reconstruct(
-                imagesDirectory: imagesDir,
-                outputURL: URL(fileURLWithPath: rebuiltUSDZ),
-                detail: options.detail) { fraction in
-                let percent = Int(fraction * 100)
-                if percent / 10 != lastShown / 10 {
-                    lastShown = percent
-                    print("  \(percent)%")
-                }
-            }
-            try Photogrammetry.convertUSDZToOBJ(usdz: URL(fileURLWithPath: rebuiltUSDZ),
-                                                obj: URL(fileURLWithPath: rebuiltOBJ))
-        } else {
-            print("macOS 12+ required"); exit(2)
-        }
+        guard #available(macOS 12.0, *) else { print("macOS 12+ required"); exit(2) }
+        exit(try rebuildAndCheck(imagesDir: imagesDir, longestMM: longestMM, options: options,
+                                 outputDir: outputDir, show: { print($0) }))
     } catch {
         print("rebuild failed: \(error)")
         exit(2)
     }
 
+case "cuts":
+    let options = parseOptions(Array(arguments.dropFirst()))
+    guard let meshPath = options.positional.first else { print("missing <mesh file>"); usage() }
     do {
-        var mesh = try OBJIO.load(path: rebuiltOBJ)
-        // PhotogrammetrySession's world is Y-up (gravity). Everything in
-        // this package speaks Z-up ("the bottom" = low z), so convert the
-        // mesh AND the camera positions once, here.
-        mesh.convertYUpToZUp()
-        let positions = cameraPositionsYUp.map(Mesh.yUpToZUp)
-
-        var coverage: CoverageCheck.Report?
-        if !positions.isEmpty, let bb = mesh.boundingBox() {
-            let centre = (bb.min + bb.max) * 0.5
-            coverage = CoverageCheck.check(positions: positions, centre: centre,
-                                           bottomSkippedOnPurpose: options.bottomSkipped)
-            print("coverage: \(positions.count) solved cameras, \(coverage!.lowAngleCount) from below")
-        } else if let fallback = manifestCoverage(imagesDir: imagesDir, bottomSkipped: options.bottomSkipped) {
-            coverage = fallback
-            print("coverage: no solved poses; using the synthetic set's manifest.json angles")
-        } else {
-            print("coverage: no camera poses and no manifest.json - coverage not checked")
+        let mesh = MeshCleanup.applyPartRule(
+            MeshCleanup.mergeDuplicateVertices(try loadMesh(meshPath), distance: MeshChecker.Options().mergeDistance).0,
+            rule: .keepLargestOnly).0
+        print("height (mm above the lowest point, scan's own size): flat faces a cut there would leave")
+        for (height, faces) in PlaneCut.preview(mesh) {
+            let sizes = faces.map { String(format: "%.0fx%.0f", $0.x * options.rawUnitsPerMM, $0.y * options.rawUnitsPerMM) }
+            print(String(format: "%7.1f: ", height * options.rawUnitsPerMM) + "\(faces.count)  (\(sizes.joined(separator: ", ")) mm)")
         }
-        exit(checkAndWrite(mesh: mesh, longestMM: longestMM, options: options,
-                           outputDir: outputDir, coverage: coverage))
+        exit(0)
     } catch {
-        print("could not load the rebuilt mesh: \(error)")
+        print("\(error)")
         exit(2)
     }
+
+case "sheet":
+    // Measure again with the scan sheet, without a new rebuild.
+    let options = parseOptions(Array(arguments.dropFirst()))
+    guard options.positional.count == 2 else { print("usage: scan2print sheet <pictures> <rebuilt-cameras.csv>"); exit(2) }
+    guard #available(macOS 15.0, *) else { print("macOS 15+ required"); exit(2) }
+    let poses = CameraPose.table((try? String(contentsOfFile: options.positional[1], encoding: .utf8)) ?? "")
+    let readings = SheetReader.read(pictures: Photogrammetry.pictures(in: options.positional[0]), poses: poses, gravity: [:])
+    for r in readings {
+        print(String(format: "1 unit = %.3f mm (%d corners, fit %.2f mm)", r.mmPerUnit * options.checkLineMM / 100, r.corners, r.errorMM))
+    }
+    if readings.isEmpty { print("no scan sheet found") }
+    exit(readings.isEmpty ? 1 : 0)
 
 case "check":
     let options = parseOptions(Array(arguments.dropFirst()))
@@ -312,12 +376,7 @@ case "check":
     let outputDir = options.outputDir
         ?? (meshPath as NSString).deletingLastPathComponent + "/output"
     do {
-        let mesh: Mesh
-        switch (meshPath as NSString).pathExtension.lowercased() {
-        case "obj": mesh = try OBJIO.load(path: meshPath)
-        case "stl": mesh = try STLIO.load(path: meshPath)
-        default: print("unsupported input (use .obj or .stl): \(meshPath)"); exit(2)
-        }
+        let mesh = try loadMesh(meshPath)
         exit(checkAndWrite(mesh: mesh, longestMM: longestMM, options: options, outputDir: outputDir))
     } catch {
         print("\(error)")
@@ -397,28 +456,9 @@ case "serve":
             }
             do {
                 if #available(macOS 12.0, *) {
-                    let usdz = outputDir + "/rebuilt.usdz"
-                    let obj = outputDir + "/rebuilt.obj"
                     try? FileManager.default.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
-                    let positionsYUp = try Photogrammetry.reconstruct(
-                        imagesDirectory: imagesDir,
-                        outputURL: URL(fileURLWithPath: usdz),
-                        detail: buildOptions.detail) { _ in }
-                    try Photogrammetry.convertUSDZToOBJ(usdz: URL(fileURLWithPath: usdz),
-                                                        obj: URL(fileURLWithPath: obj))
-                    var mesh = try OBJIO.load(path: obj)
-                    mesh.convertYUpToZUp()
-                    var coverage: CoverageCheck.Report?
-                    if !positionsYUp.isEmpty, let bb = mesh.boundingBox() {
-                        coverage = CoverageCheck.check(positions: positionsYUp.map(Mesh.yUpToZUp),
-                                                       centre: (bb.min + bb.max) * 0.5,
-                                                       bottomSkippedOnPurpose: bottomSkipped)
-                    } else {
-                        coverage = manifestCoverage(imagesDir: imagesDir, bottomSkipped: bottomSkipped)
-                    }
-                    let code = checkAndWrite(mesh: mesh, longestMM: longestMM,
-                                             options: buildOptions, outputDir: outputDir,
-                                             coverage: coverage)
+                    let code = try rebuildAndCheck(imagesDir: imagesDir, longestMM: longestMM,
+                                                   options: buildOptions, outputDir: outputDir, show: { _ in })
                     let reportJSON = try? String(contentsOfFile: outputDir + "/report.json", encoding: .utf8)
                     return (code == 0, code == 0 ? "PASS" : "FAIL/ERROR (exit \(code))", reportJSON)
                 }

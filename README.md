@@ -250,7 +250,7 @@ printer by itself.
 swift build
 
 # Run every check - mesh rules, enough-to-print, skins, connectors,
-# pairing/upload loopback (25 cases):
+# pairing/upload loopback:
 swift run selftest
 
 # Does Apple photogrammetry run on this Mac?
@@ -264,6 +264,13 @@ swift run scan2print build <folder with images/> --longest-mm 75 --detail full
 # add --bottom-skipped when the object could not be turned over: missing
 # pictures from below then do not fail it, and the report says the bottom
 # was not scanned (the app sends this choice by itself)
+# add --cut-below-mm 12 to leave out a stand: everything lower than 12 mm (in
+# the scan's own size) goes, and the report says the new under side is made up
+# add --check-line-mm 99.5 when the 100 mm line on the printed scan sheet is
+# not exactly 100 mm on paper
+
+# The size by the printed scan sheet, from an earlier rebuild:
+swift run scan2print sheet <folder with images/> <output>/rebuilt-cameras.csv
 
 # Check an existing mesh instead of photos:
 swift run scan2print check model.obj --longest-mm 75
@@ -273,6 +280,26 @@ swift run scan2print check model.obj --longest-mm 75
 swift run scan2print pair     # shows the 6-digit code, waits for the phone
 swift run scan2print serve    # receives projects from paired phones
 ```
+
+### An object that was laid down between circles
+
+Apple's engine places pictures by whatever has most marks. On a plain object
+that is the table or the sheet, so circles with the object in another position
+come out wrong or are left out. `build` therefore:
+
+1. rebuilds everything, and checks with the direction of gravity stored in
+   each picture that every position was joined by the object, not the table;
+2. if not, rebuilds each position alone, hides the background with those
+   models, and rebuilds all together (up to five rebuilds, so it takes longer);
+3. if they still do not fit, uses the first position only, fails, and says so.
+
+The app writes `circles.json` next to the pictures: which circle each one
+belongs to. Older scans have none; then the pictures the engine leaves out are
+taken as the moved object. Needs macOS 15; older Macs do step 1 only.
+
+An object with one plain colour that looks alike from several sides (a bare
+box, a round vase) cannot be joined and is refused. Small pieces of paper tape
+with pen marks give it something to hold on to.
 
 Synthetic test sets with a KNOWN true size (made pictures, not real scans
 - they prove the pipeline, never the accuracy of a real phone scan):
@@ -289,7 +316,7 @@ PONY_STL=/path/to/pony-v1-AB.stl OUT_DIR=/tmp/test-sets \
 | Mac helper CLI | `Sources/scan2print` | works end to end on the synthetic sets |
 | Phone-to-Mac transfer + pairing | `Sources/ScanToPrintTransfer` | loopback-tested |
 | Printer connectors + test kit | `Sources/ScanToPrintConnectors` | see its README table |
-| iPhone/iPad app | `App/` | compiles for Simulator (iPhone + iPad) and device; run in the Simulator with the synthetic sets; never yet on a real iPhone (see App/README.md) |
+| iPhone/iPad app | `App/` | runs on an iPhone 13 Pro and in the Simulator; the present scan flow has not been proven in a real scan yet (see App/README.md) |
 | Skins A/B/C | `Skins/` | JSON validated incl. 4.5:1 contrast |
 
 ### Measured accuracy - MADE PICTURES, NOT A PHONE SCAN

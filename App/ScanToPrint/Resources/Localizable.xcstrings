@@ -35,6 +35,40 @@
         }
       }
     },
+    "%.1f mm is very large. Is it really in millimetres?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.1f mm is very large. Is it really in millimetres?"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.1f 毫米非常大。真的是以毫米計嗎？"
+          }
+        }
+      }
+    },
+    "%.1f mm is very small. 1 cm is 10 mm." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.1f mm is very small. 1 cm is 10 mm."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.1f 毫米非常小。1 厘米是 10 毫米。"
+          }
+        }
+      }
+    },
     "%1$lld of %2$lld circles done" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -406,36 +440,19 @@
         }
       }
     },
-    "Circle %1$lld: about %2$lld%%" : {
+    "Circle %1$lld of %2$lld: %3$@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Circle %1$lld: about %2$lld%%"
+            "value" : "Circle %1$lld of %2$lld: %3$@"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "第 %1$lld 圈：約 %2$lld%%"
-          }
-        }
-      }
-    },
-    "Circle %lld: done" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Circle %lld: done"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "第 %lld 圈：完成"
+            "value" : "第 %1$lld 圈（共 %2$lld 圈）：%3$@"
           }
         }
       }
@@ -457,23 +474,6 @@
         }
       }
     },
-    "Circle 1 of 3" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Circle 1 of 3"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "第 1 圈，共 3 圈"
-          }
-        }
-      }
-    },
     "Circle 1: walk all the way around" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -491,70 +491,70 @@
         }
       }
     },
-    "Circle 2 of 3, from higher up" : {
+    "Circle 2: lay it on one side" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Circle 2 of 3, from higher up"
+            "value" : "Circle 2: lay it on one side"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "第 2 圈，共 3 圈：拿高一點"
+            "value" : "第 2 圈：側放"
           }
         }
       }
     },
-    "Circle 2: the same, from higher up" : {
+    "Circle 3: lay it on its other side" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Circle 2: the same, from higher up"
+            "value" : "Circle 3: lay it on its other side"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "第 2 圈：拿高一點，再走一圈"
+            "value" : "第 3 圈：側放另一邊"
           }
         }
       }
     },
-    "Circle 3 of 3, upside down" : {
+    "Circle, %1$@: about %2$lld%%" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Circle 3 of 3, upside down"
+            "value" : "Circle, %1$@: about %2$lld%%"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "第 3 圈，共 3 圈：倒轉"
+            "value" : "%1$@的一圈：約 %2$lld%%"
           }
         }
       }
     },
-    "Circle 3: turn it upside down" : {
+    "Circle, %@: done" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Circle 3: turn it upside down"
+            "value" : "Circle, %@: done"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "第 3 圈：把它倒轉"
+            "value" : "%@的一圈：完成"
           }
         }
       }
@@ -759,6 +759,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "建立"
+          }
+        }
+      }
+    },
+    "Delete %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除「%@」"
+          }
+        }
+      }
+    },
+    "Delete this scan and all its pictures? This cannot be undone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this scan and all its pictures? This cannot be undone."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除這次掃描和全部相片？刪除後無法復原。"
+          }
+        }
+      }
+    },
+    "Details (in English)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details (in English)"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細資料（英文）"
           }
         }
       }
@@ -984,6 +1035,23 @@
         }
       }
     },
+    "Good: matt, with colours or a pattern, about 5 to 30 cm. Hard: shiny or clear things, thin parts, fur, and anything that bends. One plain colour? Stick on small pieces of paper tape with pen marks first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good: matt, with colours or a pattern, about 5 to 30 cm. Hard: shiny or clear things, thin parts, fur, and anything that bends. One plain colour? Stick on small pieces of paper tape with pen marks first."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "適合：啞面、有顏色或花紋、約 5 至 30 厘米。較難：反光或透明的東西、幼細的部分、毛絨，以及會彎曲變形的東西。只有一種顏色？請先貼上小塊紙膠帶，用筆畫上記號。"
+          }
+        }
+      }
+    },
     "Hold the phone higher" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -997,23 +1065,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "電話拿高一點"
-          }
-        }
-      }
-    },
-    "Hold the phone higher and look down at it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hold the phone higher and look down at it."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "把電話拿高，向下對着它。"
           }
         }
       }
@@ -1035,23 +1086,6 @@
         }
       }
     },
-    "I turned it over" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I turned it over"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已經倒轉了"
-          }
-        }
-      }
-    },
     "Is this circle really all the way around?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1069,19 +1103,53 @@
         }
       }
     },
-    "It cannot be turned over" : {
+    "It can lie down after all" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "It cannot be turned over"
+            "value" : "It can lie down after all"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "不能倒轉"
+            "value" : "原來可以側放"
+          }
+        }
+      }
+    },
+    "It cannot lie down" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It cannot lie down"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不能側放"
+          }
+        }
+      }
+    },
+    "It cannot lie on that side" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It cannot lie on that side"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不能側放那一邊"
           }
         }
       }
@@ -1103,19 +1171,19 @@
         }
       }
     },
-    "It stayed dark, so the phone's light came on. You can switch it off." : {
+    "It is lying down" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "It stayed dark, so the phone's light came on. You can switch it off."
+            "value" : "It is lying down"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "環境一直很暗，所以電話燈自動開了。你可以關掉它。"
+            "value" : "側放好了"
           }
         }
       }
@@ -1171,6 +1239,23 @@
         }
       }
     },
+    "Lay it on its side. Point the phone at it and tap." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lay it on its side. Point the phone at it and tap."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把它側放。電話對準它，然後按下面的按鈕。"
+          }
+        }
+      }
+    },
     "Leave the object where it is. Nothing is lost." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1184,6 +1269,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "物件不要移動。已拍的都不會失去。"
+          }
+        }
+      }
+    },
+    "Let the Mac build the fine model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let the Mac build the fine model"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "讓 Mac 製作精細模型"
           }
         }
       }
@@ -1494,19 +1596,19 @@
         }
       }
     },
-    "Not scanned yet. Turn the object upside down for circle 3" : {
+    "Not scanned yet. Lay the object on one side, then on its other side" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not scanned yet. Turn the object upside down for circle 3"
+            "value" : "Not scanned yet. Lay the object on one side, then on its other side"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "還未掃描。請把物件倒轉，再走第 3 圈"
+            "value" : "還未掃描。把物件側放，然後側放另一邊"
           }
         }
       }
@@ -1528,19 +1630,31 @@
         }
       }
     },
-    "Not seen all the way around (%lld pictures from below). Do circle 3 again" : {
+    "Not seen all the way around (%lld pictures from below). Do the circles with the object on its side again" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not seen all the way around (%lld pictures from below). Do circle 3 again"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Not seen all the way around (%lld picture from below). Do the circles with the object on its side again"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Not seen all the way around (%lld pictures from below). Do the circles with the object on its side again"
+                }
+              }
+            }
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下面沒有拍足一圈（從下面拍了 %lld 張）。請再走第 3 圈"
+            "value" : "未拍到四周（有 %lld 張是從下面拍）。請再走側放的兩圈"
           }
         }
       }
@@ -1562,19 +1676,36 @@
         }
       }
     },
-    "Now turn the object upside down" : {
+    "Now lay it on its other side" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Now turn the object upside down"
+            "value" : "Now lay it on its other side"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "現在把物件倒轉"
+            "value" : "現在側放另一邊"
+          }
+        }
+      }
+    },
+    "Now lay the object on one side" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now lay the object on one side"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在把物件側放"
           }
         }
       }
@@ -1660,6 +1791,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "只有 %1$lld 張可用的相片，需要 %2$lld 張"
+          }
+        }
+      }
+    },
+    "Open Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打開「設定」"
           }
         }
       }
@@ -1834,19 +1982,19 @@
         }
       }
     },
-    "Put the printed scan sheet under it: page 1 now, page 2 when it is upside down. Newspaper also works. Take it off any stand, or the stand becomes part of the model. Matt things scan best; shiny or clear things are hard." : {
+    "Put the printed scan sheet under it: page 1 when it stands, page 2 when it lies down. Newspaper also works. Take it off any stand, or the stand becomes part of the model." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Put the printed scan sheet under it: page 1 now, page 2 when it is upside down. Newspaper also works. Take it off any stand, or the stand becomes part of the model. Matt things scan best; shiny or clear things are hard."
+            "value" : "Put the printed scan sheet under it: page 1 when it stands, page 2 when it lies down. Newspaper also works. Take it off any stand, or the stand becomes part of the model."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下面墊印好的掃描紙：先用第 1 頁，倒轉後用第 2 頁。用報紙也可以。有底座就先拿走，否則底座會變成模型的一部分。啞面的物件最好掃描，反光或透明的比較難。"
+            "value" : "把列印好的掃描紙放在下面：直立時用第 1 頁，側放時用第 2 頁。用報紙也可以。如果有底座，請先拿走，否則底座會變成模型的一部分。"
           }
         }
       }
@@ -2174,6 +2322,23 @@
         }
       }
     },
+    "Some sides are missing in the pictures. Go on with this scan and walk every circle all the way around." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some sides are missing in the pictures. Go on with this scan and walk every circle all the way around."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相片欠了某些部分。請繼續這次掃描，每一圈都要走完整一圈。"
+          }
+        }
+      }
+    },
     "Start the circle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2276,6 +2441,23 @@
         }
       }
     },
+    "The Mac could not check the model. Open the details below." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac could not check the model. Open the details below."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 未能檢查模型。請打開下面的詳細資料。"
+          }
+        }
+      }
+    },
     "The Mac is building the model..." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2293,6 +2475,23 @@
         }
       }
     },
+    "The Mac needs the real size first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Mac needs the real size first."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac 需要先知道真實大小。"
+          }
+        }
+      }
+    },
     "The Mac says" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2306,6 +2505,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mac 的結果"
+          }
+        }
+      }
+    },
+    "The app may not use the camera. Switch the camera on for this app in Settings, then come back." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app may not use the camera. Switch the camera on for this app in Settings, then come back."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這個 app 未獲准使用相機。請在「設定」為這個 app 開啟相機，然後回來。"
           }
         }
       }
@@ -2429,6 +2645,23 @@
         }
       }
     },
+    "The model did not pass every check on the Mac. Open the details below." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model did not pass every check on the Mac. Open the details below."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型未能通過 Mac 上的全部檢查。請打開下面的詳細資料。"
+          }
+        }
+      }
+    },
     "The model has holes here: %@. Scan that side again" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2442,6 +2675,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "模型這裏有破洞：%@。請再拍那一邊"
+          }
+        }
+      }
+    },
+    "The model has holes. That happens at shiny, clear or one-colour places. Stick on small pieces of paper tape with pen marks, and scan again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model has holes. That happens at shiny, clear or one-colour places. Stick on small pieces of paper tape with pen marks, and scan again."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型有破洞。反光、透明或單色的地方常會這樣。請貼上小塊紙膠帶，用筆畫上記號，然後再掃描。"
           }
         }
       }
@@ -2463,36 +2713,53 @@
         }
       }
     },
-    "The phone cannot see the side it stands on. Turn it over and walk around once more. If it cannot be turned, you can skip this." : {
+    "The model passed every check on the Mac." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The phone cannot see the side it stands on. Turn it over and walk around once more. If it cannot be turned, you can skip this."
+            "value" : "The model passed every check on the Mac."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "電話看不到物件貼着桌面的一面。把它倒轉，再走一圈。如果不能倒轉，可以略過。"
+            "value" : "模型通過了 Mac 上的全部檢查。"
           }
         }
       }
     },
-    "The phone cannot see the side it stands on. Turn it over, then walk one more circle. That is the last one." : {
+    "The phone cannot see the side it stands on. Lay it down and walk around it again." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The phone cannot see the side it stands on. Turn it over, then walk one more circle. That is the last one."
+            "value" : "The phone cannot see the side it stands on. Lay it down and walk around it again."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "電話看不到物件貼着桌面的一面。把它倒轉，再走一圈，這是最後一圈。"
+            "value" : "電話看不到它底部。把它側放，再繞一圈。"
+          }
+        }
+      }
+    },
+    "The phone cannot see the side it stands on. Lay it down, on page 2 of the scan sheet if you use one. Then walk around it again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The phone cannot see the side it stands on. Lay it down, on page 2 of the scan sheet if you use one. Then walk around it again."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "電話看不到它底部。把它側放；如果有用掃描紙，放在第 2 頁上。然後再繞一圈。"
           }
         }
       }
@@ -2548,6 +2815,23 @@
         }
       }
     },
+    "The pictures did not fit together: the object looks too much alike on all sides. Stick on small pieces of paper tape with different pen marks, on every side, and scan again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The pictures did not fit together: the object looks too much alike on all sides. Stick on small pieces of paper tape with different pen marks, on every side, and scan again."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相片接不起來：物件每一面都太相似。請在每一面貼上小塊紙膠帶，用筆畫上不同的記號，然後再掃描。"
+          }
+        }
+      }
+    },
     "The print gets exactly this size." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2578,6 +2862,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "快速模型製作不成功。（%@）"
+          }
+        }
+      }
+    },
+    "The real size is missing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The real size is missing."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "還未輸入真實大小。"
+          }
+        }
+      }
+    },
+    "The same once more. If it cannot lie down, the app asks for one circle from higher up instead." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The same once more. If it cannot lie down, the app asks for one circle from higher up instead."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同樣再走一圈。如果不能側放，app 會改為請你從高一點多走一圈。"
+          }
+        }
+      }
+    },
+    "The same once more. This is the last circle." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The same once more. This is the last circle."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同樣再走一圈。這是最後一圈。"
           }
         }
       }
@@ -2747,19 +3082,53 @@
         }
       }
     },
-    "Then the bottom is not scanned, and its shape in the print is a guess." : {
+    "Then circle 2 is from higher up. The bottom is not scanned, and its shape in the print is a guess." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Then the bottom is not scanned, and its shape in the print is a guess."
+            "value" : "Then circle 2 is from higher up. The bottom is not scanned, and its shape in the print is a guess."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這樣就不會掃描底部，列印出來的底部形狀只是推測。"
+            "value" : "這樣第 2 圈會改為從高一點拍。底部不會掃描，列印出來的底部形狀只是推測。"
+          }
+        }
+      }
+    },
+    "Then the scan ends here, and a part of the bottom in the print is a guess." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Then the scan ends here, and a part of the bottom in the print is a guess."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這樣掃描就到此為止，列印出來的底部有一部分只是推測。"
+          }
+        }
+      }
+    },
+    "This can take 10 minutes or more. Keep the app open." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This can take 10 minutes or more. Keep the app open."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可能需要 10 分鐘或以上。請保持 app 開啟。"
           }
         }
       }
@@ -2900,19 +3269,19 @@
         }
       }
     },
-    "Type the longest side first, under Size." : {
+    "Type the longest side" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type the longest side first, under Size."
+            "value" : "Type the longest side"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請先在「大小」輸入最長的一邊。"
+            "value" : "輸入最長一邊"
           }
         }
       }
@@ -2934,23 +3303,6 @@
         }
       }
     },
-    "Upside down on the table? Point the phone at it and tap." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Upside down on the table? Point the phone at it and tap."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "倒轉放好了嗎？電話對準它，然後按下面的按鈕。"
-          }
-        }
-      }
-    },
     "Walk more slowly" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2964,6 +3316,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "走慢一點"
+          }
+        }
+      }
+    },
+    "Will it scan well?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will it scan well?"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這件東西適合掃描嗎？"
           }
         }
       }
@@ -3049,6 +3418,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不清楚的一邊"
+          }
+        }
+      }
+    },
+    "from higher up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from higher up"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從高一點拍"
+          }
+        }
+      }
+    },
+    "on its other side" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "on its other side"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "側放另一邊"
+          }
+        }
+      }
+    },
+    "on one side" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "on one side"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "側放"
+          }
+        }
+      }
+    },
+    "standing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "standing"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直立"
           }
         }
       }
@@ -3151,6 +3588,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "頂部"
+          }
+        }
+      }
+    },
+    "upside down" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "upside down"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "倒轉"
           }
         }
       }

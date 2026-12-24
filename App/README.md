@@ -11,15 +11,17 @@ Status (23 Dec 2026, job 2): **compiles and runs in the Simulator.**
   pictures but no finished circle; the scan flow was rebuilt after it. The new
   flow has only been seen in the Simulator so far. Not yet proven on a phone:
   the phone's light during a scan, our own shutter, moving on before Apple's
-  dial is full, and the upside-down circle joining the same model.
+  dial is full, the live progress from the real camera places, and the circles
+  with the object on its side joining the same model.
 
 ## What it is
 
 SwiftUI, iOS 17+, iPhone and iPad, English and Traditional Chinese. One path:
-guide, size, three circles around one object (level, higher up, upside down),
-answer. The screen shows the circle, how much of it is done, and one thing to
+guide, size, three circles around one object (standing, on one side, on its
+other side; from higher up when it cannot lie down), answer. The screen shows the circle, how much of it is done, and one thing to
 do; pause at any time. The percentage is our own estimate from the phone's
-motion sensors and the pictures taken (Apple gives no number). On the 90
+motion sensors and the pictures taken (Apple gives no number); where the
+camera stood, read from each saved picture, replaces the estimate. On the 90
 solved pictures of the first scan the estimated direction was a median 3.6
 degrees off. Then the honest "Enough to print / Not yet" answer screen
 (shared checks from ScanToPrintCore - the same maths the Mac helper runs),
@@ -99,7 +101,8 @@ what the app contains. `swift run selftest` fails while any text is missing.
 ### What a scan writes down
 
 Each session writes `Logs/scan-00N.jsonl` in its project folder on the phone:
-buttons, messages shown, circles, brightness, direction. It is never sent
+buttons, messages shown, circles, brightness, direction, and the estimate next
+to the real places. `circles.json` holds the circle of every picture. It is never sent
 anywhere by itself.
 
 The red (open edge) and amber (closed-by-the-app) colours are fixed in code

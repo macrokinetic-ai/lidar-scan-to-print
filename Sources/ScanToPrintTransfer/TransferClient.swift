@@ -140,7 +140,8 @@ public final class TransferClient: @unchecked Sendable {
         _ = detail
     }
 
-    /// Ask the Mac to rebuild the uploaded project. Returns the report JSON.
+    /// Ask the Mac to rebuild the uploaded project. Returns the report JSON,
+    /// also when the model did not pass: its `status` says which.
     public func requestBuild(token: String, projectName: String, longestMM: Double,
                              detail: String, bottomSkippedOnPurpose: Bool = false,
                              timeout: Double = 1800) throws -> String? {
@@ -154,7 +155,8 @@ public final class TransferClient: @unchecked Sendable {
         guard case .buildResult(let ok, let detailText, let reportJSON) = result else {
             throw ClientError.protocolError("unexpected \(result)")
         }
-        guard ok else { throw ClientError.refused(detailText) }
+        // A model that failed its checks comes with a report that says why.
+        guard ok || reportJSON != nil else { throw ClientError.refused(detailText) }
         return reportJSON
     }
 }

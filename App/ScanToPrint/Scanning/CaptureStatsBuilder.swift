@@ -39,12 +39,12 @@ enum CaptureStatsBuilder {
             usableImageCount: usableTotal,
             blurredShare: Double(blurred) / Double(denominator),
             lowLightShare: Double(dark) / Double(denominator),
-            bottomCaptured: project.completedCircles.contains(.flipped) && !project.bottomSkippedOnPurpose,
+            bottomCaptured: ScanPass.sawBottom(project.completedCircles) && !project.bottomSkippedOnPurpose,
             bottomSkippedOnPurpose: project.bottomSkippedOnPurpose,
             // From the synthetic manifest when there is one. On a real
             // scan the phone does not know each picture's angle; the Mac
             // helper computes it from the solved poses, and the capture
-            // flow's own guard is the full-ring flip pass.
+            // flow's own guard is the two lying circles.
             lowAngleImageCount: coverage?.lowAngleCount)
     }
 

@@ -14,6 +14,7 @@ struct AnswerView: View {
 
     @State private var building = false
     @State private var buildError: String?
+    @State private var askForSize = false
     @State private var meshReport: ScanCheckReport?
 
     private var answer: EnoughToPrint.Answer? {
@@ -43,9 +44,14 @@ struct AnswerView: View {
                 } else {
                     Text(t("Scan first. The answer comes from the scan."))
                         .font(model.skin.font())
+                    if let onScanAgain {
+                        BigButton(t("Start the scan"), action: onScanAgain)
+                    } else {
+                        NavigationLink { ScanFlowView(project: project) } label: { BigLabel(title: t("Start the scan")) }
+                    }
                 }
 
-                quickModelSection
+                if answer != nil { quickModelSection }
             }
             .padding()
             .frame(maxWidth: 700)          // iPad: centred column, not a
@@ -75,6 +81,13 @@ struct AnswerView: View {
                     .multilineTextAlignment(.center)
                     .font(model.skin.font(.headline))
                     .foregroundStyle(model.skin.textColor)
+                Button(t("It can lie down after all")) {
+                    project.bottomSkippedOnPurpose = false
+                    project.captureStats = CaptureStatsBuilder.stats(for: project)
+                    project.save()
+                }
+                .font(model.skin.font(.caption))
+                .foregroundStyle(model.skin.accentColor)
             }
             if meshReport == nil {
                 Text(t("Judged from the pictures. The quick model checks the shape too."))
@@ -123,10 +136,11 @@ struct AnswerView: View {
     @ViewBuilder
     private var circles: some View {
         if !project.isSyntheticTestData, !project.circlePercents.isEmpty {
-            ForEach([ScanPass.around, .higher, .flipped], id: \.rawValue) { pass in
+            ForEach(project.circlePlan, id: \.rawValue) { pass in
                 let percent = project.circlePercents[pass.rawValue] ?? 0
-                Text(project.completedCircles.contains(pass) ? t("Circle %lld: done", pass.rawValue)
-                     : t("Circle %1$lld: about %2$lld%%", pass.rawValue, percent))
+                let name = GuidanceText.position(pass)
+                Text(project.completedCircles.contains(pass) ? t("Circle, %@: done", name)
+                     : t("Circle, %1$@: about %2$lld%%", name, percent))
                     .font(model.skin.font(.caption))
                     .foregroundStyle(.secondary)
             }
@@ -136,7 +150,9 @@ struct AnswerView: View {
     @ViewBuilder
     private func rescanHint(_ answer: EnoughToPrint.Answer) -> some View {
         VStack(spacing: 12) {
-            Text(answer.missingSides.isEmpty
+            Text(onlyTheShapeFailed
+                 ? t("The model has holes. That happens at shiny, clear or one-colour places. Stick on small pieces of paper tape with pen marks, and scan again.")
+                 : answer.missingSides.isEmpty
                  ? t("Go on with the scan. The pictures you have are kept.")
                  : t("Missing: %@. Scan that part again. The pictures you have are kept.", shownSides(answer.missingSides)))
                 .font(model.skin.font())
@@ -149,14 +165,19 @@ struct AnswerView: View {
         }
     }
 
-    /// ONE main button per screen (the design's rule): when the scan still
-    /// misses something, "Continue the scan" is the main button and the quick
+    /// The quick model has holes although the pictures are enough: more
+    /// pictures help, but so may the finer model on the Mac.
+    private var onlyTheShapeFailed: Bool {
+        guard let answer, let stats = project.captureStats, !answer.enough, meshReport != nil else { return false }
+        return EnoughToPrint.decide(capture: stats, coverage: project.coverage, mesh: nil).enough
+    }
+
+    /// ONE main button per screen (the design's rule): when it is not enough, "Continue the scan" is the main button and the quick
     /// model is a quiet text action; otherwise the quick model is the main
     /// button.
     private var rescanIsTheMainAction: Bool {
         guard let answer, !answer.enough else { return false }
-        // Before the quick model every check is about the pictures.
-        return meshReport == nil || !answer.missingSides.isEmpty
+        return true
     }
 
     @ViewBuilder
@@ -181,6 +202,15 @@ struct AnswerView: View {
             }
             if let answer, answer.enough, meshReport != nil {
                 NavigationLink { PrintView(project: project) } label: { BigLabel(title: t("Print")) }
+            } else if answer?.enough == true || onlyTheShapeFailed {
+                // Never a dead end: the Mac can try with the same pictures.
+                NavigationLink(t("Let the Mac build the fine model")) { PrintView(project: project) }
+                    .font(model.skin.font(.caption))
+                    .foregroundStyle(model.skin.accentColor)
+            }
+            if askForSize, project.enteredLongestMM == nil {
+                Text(t("The real size is missing.")).font(model.skin.font(.caption))
+                NavigationLink { SizeEntryView(project: project) } label: { BigLabel(title: t("Type the longest side")) }
             }
             if let buildError {
                 Text(buildError)
@@ -192,10 +222,11 @@ struct AnswerView: View {
 
     private func buildQuickModel() {
         guard let longest = project.enteredLongestMM else {
-            buildError = t("Type the longest side first, under Size.")
+            askForSize = true
             return
         }
         building = true
+        askForSize = false
         buildError = nil
         Task {
             do {

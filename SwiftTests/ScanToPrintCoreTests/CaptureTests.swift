@@ -43,4 +43,12 @@ final class CaptureTests: XCTestCase {
     func testChineseText() {
         for result in TextScenarios.all() { XCTAssertTrue(result.passed, result.name) }
     }
+
+    func testStandCutAndTwoStepRebuild() {
+        for result in RebuildScenarios.all() { XCTAssertTrue(result.passed, result.name) }
+    }
+
+    func testRealPlaces() {
+        for result in CaptureScenarios.realPlaces() { XCTAssertTrue(result.passed, result.name) }
+    }
 }

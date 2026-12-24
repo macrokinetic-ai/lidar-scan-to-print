@@ -40,6 +40,49 @@ public struct ScanCheckReport: Codable, Sendable {
     /// true when the person chose "cannot turn it over". nil or false (also
     /// in older reports) = the bottom had to be scanned.
     public var bottomSkippedOnPurpose: Bool?
+    /// How the rebuild went, in plain words. Never changes the result.
+    public var notes: [String]?
+    /// Set when the person asked for a stand to be cut off.
+    public var standCut: StandCut?
+
+    /// The size by the printed scan sheet. Only shown next to the size the
+    /// person typed: the typed size always decides.
+    public var sheet: SheetSize?
+
+    public struct SheetSize: Codable, Sendable {
+        public var longestMM: Double
+        public var checkLineMM: Double
+        public var corners: Int
+        public var errorMM: Double
+        /// Sheet against the phone's own depth measure, 1 = the same. nil =
+        /// the pictures are not from a phone.
+        public var againstPhone: Double?
+        /// More than the phone's depth can be wrong by on a small object.
+        public var disagreesWithPhone: Bool { againstPhone.map { abs($0 - 1) > 0.08 } ?? false }
+    }
+
+    public mutating func compare(sheet: ScanSheet.Reading, checkLineMM: Double, mmPerUnit: Double, fromPhone: Bool) {
+        guard let measured = longestSideMeasuredMM, mmPerUnit > 0 else { return }
+        let real = sheet.mmPerUnit * checkLineMM / 100
+        self.sheet = SheetSize(longestMM: measured / mmPerUnit * real, checkLineMM: checkLineMM, corners: sheet.corners,
+                               errorMM: sheet.errorMM, againstPhone: fromPhone ? real / mmPerUnit : nil)
+    }
+
+    /// What to tell the person after the Mac's checks. The full report is
+    /// for whoever wants the numbers.
+    public var advice: CheckText.MacAdvice {
+        if status == .pass { return .passed }
+        if status == .error { return .notChecked }
+        if reasons.contains(where: { $0.contains(TwoSetRebuild.addMarks) }) { return .addMarks }
+        if let coverage, !coverage.passed { return .sidesMissing }
+        return boundaryEdges > 0 ? .holes : .other
+    }
+
+    public struct StandCut: Codable, Sendable {
+        public var heightMM: Double     // in the scan's own size, from the lowest point
+        public var flatFaces: Int
+        public init(heightMM: Double, flatFaces: Int) { self.heightMM = heightMM; self.flatFaces = flatFaces }
+    }
 
     /// Add what the camera positions say, and whether the bottom was left
     /// out on purpose. A coverage failure beats a clean mesh check: a
@@ -57,6 +100,16 @@ public struct ScanCheckReport: Codable, Sendable {
         reasons.append(boundarySides.contains("the bottom")
             ? "the bottom was NOT scanned, on purpose, and it is open - --close-bottom closes it flat"
             : "the bottom was NOT scanned, on purpose - its closed surface is made up by the app, not measured")
+    }
+
+    /// The rebuild itself went wrong. `certain`: the shape cannot be trusted
+    /// whatever the other checks say. Otherwise it only explains a failure
+    /// that is there already, so it comes first.
+    public mutating func apply(trouble: String, certain: Bool) {
+        guard certain || status == .fail else { return }
+        if status == .pass { reasons = [] }
+        if status != .error { status = .fail }
+        reasons.insert(trouble, at: 0)
     }
 
     public struct Counts: Codable, Sendable { public var vertices: Int; public var triangles: Int }
@@ -84,6 +137,21 @@ public struct ScanCheckReport: Codable, Sendable {
         if let measured = longestSideMeasuredMM, let diff = sizeDifferenceMM {
             lines.append(String(format: "scan's own size %.2f mm (longest side), difference %.2f mm", measured, diff))
         }
+        if let sheet {
+            lines.append(String(format: "by scan sheet   %.2f mm (longest side); your size differs by %+.1f%% and is the one used",
+                                sheet.longestMM, (longestSideEnteredMM / sheet.longestMM - 1) * 100))
+            let off = abs(longestSideEnteredMM / sheet.longestMM - 1)
+            lines.append(off <= 0.05
+                ? "                (up to 4% is normal: the rebuild comes out about 1 mm thin all round)"
+                : "                CHECK: too much. Measure the longest side again, and the sheet's 100 mm line")
+            lines.append(sheet.checkLineMM == 100
+                ? "                if the sheet's 100 mm line is not exactly 100 mm on paper, give its length with --check-line-mm"
+                : String(format: "                with the sheet's 100 mm line measured as %.1f mm", sheet.checkLineMM))
+            if sheet.disagreesWithPhone {
+                lines.append(String(format: "                CHECK: the phone's own measure differs by %.0f%% - was the sheet printed at 100%%?",
+                                    abs(sheet.againstPhone! - 1) * 100))
+            }
+        }
         if let d = dimensionsMM {
             lines.append(String(format: "size (mm)       X %.2f  x  Y %.2f  x  Z %.2f", d.x, d.y, d.z))
         }
@@ -110,6 +178,11 @@ public struct ScanCheckReport: Codable, Sendable {
         if !closedPlaces.isEmpty {
             lines.append("closed by tool  " + closedPlaces.map { "\($0.side) (\($0.addedFaceCount) faces, amber)" }.joined(separator: "; "))
         }
+        if let cut = standCut {
+            lines.append(String(format: "stand cut off   level cut %.1f mm above the lowest point (scan's own size)", cut.heightMM))
+            lines.append("                \(cut.flatFaces) flat places there were cut and closed by the app, not measured")
+        }
+        for note in notes ?? [] { lines.append("note            \(note)") }
         lines.append(String(repeating: "-", count: 64))
         lines.append("RESULT          \(status.rawValue)")
         for r in reasons { lines.append("  - \(r)") }

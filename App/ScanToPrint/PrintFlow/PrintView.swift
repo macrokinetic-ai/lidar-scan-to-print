@@ -15,6 +15,7 @@ struct PrintView: View {
 
     @State private var sending = false
     @State private var resultText: String?
+    @State var report: ScanCheckReport?
     @State private var errorText: String?
 
     var body: some View {
@@ -30,13 +31,17 @@ struct PrintView: View {
                     Text(t("Not connected to your Mac yet."))
                     NavigationLink(t("Connect to the Mac")) { MacPairingView() }
                 } else if project.enteredLongestMM == nil {
-                    Text(t("Type the longest side first, under Size."))
+                    Text(t("The Mac needs the real size first."))
+                    NavigationLink(t("Type the longest side")) { SizeEntryView(project: project) }
                 } else {
                     Button {
                         send()
                     } label: {
                         if sending {
-                            ProgressView(t("The Mac is building the model..."))
+                            VStack(alignment: .leading, spacing: 6) {
+                                ProgressView(t("The Mac is building the model..."))
+                                Text(t("This can take 10 minutes or more. Keep the app open.")).font(model.skin.font(.caption))
+                            }
                         } else {
                             Label(t("Send to the Mac"), systemImage: "arrow.up.forward.app")
                                 .font(model.skin.font(.headline))
@@ -50,8 +55,19 @@ struct PrintView: View {
                 Text(t("Your Mac builds the fine model and opens it in Bambu Studio. Nothing goes to the printer until you press Print there yourself."))
             }
 
-            if let resultText {
-                Section(t("The Mac says")) { Text(resultText).font(.caption.monospaced()) }
+            if let report {
+                Section(t("The Mac says")) {
+                    Label(report.status == .pass ? t("Enough to print") : t("Not yet"),
+                          systemImage: report.status == .pass ? "checkmark.seal.fill" : "xmark.seal.fill")
+                        .font(model.skin.font(.headline))
+                        .foregroundStyle(report.status == .pass ? AnyShapeStyle(.tint) : AnyShapeStyle(LoadedSkin.openEdgeRed))
+                    Text(t(report.advice.rawValue))
+                    DisclosureGroup(t("Details (in English)")) {
+                        Text(report.formatted()).font(.caption2.monospaced()).textSelection(.enabled)
+                    }
+                }
+            } else if let resultText {
+                Section(t("The Mac says")) { Text(resultText) }
             }
             if let errorText {
                 Section { Text(errorText).foregroundStyle(LoadedSkin.openEdgeRed) }
@@ -63,21 +79,31 @@ struct PrintView: View {
     private func send() {
         sending = true
         errorText = nil
+        resultText = nil
+        report = nil
+        // The Mac may need many minutes, and a sleeping phone hangs up.
+        UIApplication.shared.isIdleTimerDisabled = true
         let projectToSend = project  // capture on the main actor, use off it
         Task.detached {
             do {
-                let report = try MacHelperClient.shared.sendProject(projectToSend, requestBuild: true)
+                let answer = try MacHelperClient.shared.sendProject(projectToSend, requestBuild: true)
                 await MainActor.run {
-                    resultText = report ?? t("Sent. The Mac did not build the model: start the helper there with --build.")
-                    sending = false
+                    report = answer.flatMap { try? JSONDecoder().decode(ScanCheckReport.self, from: Data($0.utf8)) }
+                    resultText = answer ?? t("Sent. The Mac did not build the model: start the helper there with --build.")
+                    done()
                 }
             } catch {
                 await MainActor.run {
                     errorText = t("Sending did not work. (%@)", "\(error)")
-                    sending = false
+                    done()
                 }
             }
         }
+    }
+
+    private func done() {
+        sending = false
+        UIApplication.shared.isIdleTimerDisabled = false
     }
 }
 
@@ -119,7 +145,10 @@ struct MacPairingView: View {
             if client.isPaired {
                 Section {
                     Label(t("Connected"), systemImage: "checkmark.seal.fill")
-                    Button(t("Forget this Mac"), role: .destructive) { KeychainToken.forget() }
+                    Button(t("Forget this Mac"), role: .destructive) {
+                        KeychainToken.forget()
+                        status = t("Not connected to your Mac yet.")
+                    }
                 }
             }
             if let status { Section { Text(status) } }

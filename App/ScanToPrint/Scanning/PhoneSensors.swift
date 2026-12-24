@@ -2,6 +2,7 @@
 // Copyright (C) 2026 MacroKinetic MediaTech Limited
 import AVFoundation
 import CoreMotion
+import ImageIO
 import ScanToPrintCore
 
 /// Where the phone stands around the object, from the way it looks (see
@@ -45,5 +46,26 @@ enum Torch {
             if on { try device.setTorchModeOn(level: 0.5) } else { device.torchMode = .off }
             return true
         } catch { return false }
+    }
+}
+
+/// The few numbers this app needs from a saved picture's header.
+struct PictureHeader: Sendable {
+    var brightness: Double?
+    var position: Vec3?
+    var direction: Vec3?
+
+    /// nil = the file is not (completely) written yet.
+    init?(_ url: URL) {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let all = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return nil }
+        let exif = all[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        brightness = exif?[kCGImagePropertyExifBrightnessValue] as? Double
+        let camera = (all[kCGImagePropertyHEIFDictionary] as? [String: Any])?["CameraExtrinsics"] as? [String: Any]
+        if let position = camera?["Position"] as? [Double], let rotation = camera?["Rotation"] as? [Double],
+           let read = PicturePlaces.read(position: position, rotation: rotation) {
+            self.position = read.position
+            direction = read.direction
+        }
     }
 }
