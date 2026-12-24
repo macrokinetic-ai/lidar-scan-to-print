@@ -20,6 +20,8 @@ struct ScanHUDState {
     var here: Int?
     var hint = ScanHint.keepGoing
     var pictures = 0
+    /// The box is there for a while and nobody started.
+    var boxWaits = false
     /// "Circle 1 is done", shown for a moment.
     var banner: String?
     /// An answer to a tap that did not work.
@@ -122,6 +124,7 @@ struct ScanHUD: View {
             return state.pass.isLyingDown
                 ? t("Lay it on its side. Point the phone at it and tap.")
                 : t("Put it straight on the table. Point the phone at it and tap.")
+        case .box where state.boxWaits: return t("Does the box fit around the object? Then tap Start the circle.")
         case .box: return t("The box must hold the whole object and nothing else. Drag its sides if needed.")
         case .circling: return GuidanceText.text(state.hint, pass: state.pass)
         case .turnOver, .paused: return ""

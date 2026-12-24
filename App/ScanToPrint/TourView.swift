@@ -66,6 +66,7 @@ struct TourView: View {
         switch screen {
         case "hud-place": state.phase = .place; state.pictures = 0
         case "hud-box": state.phase = .box
+        case "hud-box-waits": state.phase = .box; state.boxWaits = true
         case "hud-paused": state.phase = .paused
         case "hud-turn": state.phase = .turnOver; state.turnTo = .oneSide
         case "hud-turn2": state.phase = .turnOver; state.turnTo = .otherSide; state.pass = .oneSide

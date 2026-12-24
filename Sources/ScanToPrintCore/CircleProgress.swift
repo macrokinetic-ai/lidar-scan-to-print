@@ -35,6 +35,10 @@ public struct CircleProgress: Codable, Sendable {
         switch pass {
         // One standing circle must also see the top.
         case .around: heights = 12...55
+        // The higher the phone, the more aslant it sees the under side,
+        // which stands upright now. With both side circles at 50 degrees the
+        // largest gap below is 108 degrees, at 60 it is 127, and the check
+        // allows 120: a full circle would then fail in the end.
         case .oneSide, .otherSide: heights = 5...50
         case .higher:
             let low = min(55, max(35, (firstCircleHeight ?? 25) + 10))
@@ -84,16 +88,15 @@ public struct CircleProgress: Codable, Sendable {
     /// The way to the nearest missing part, in degrees to walk while facing
     /// the object: positive = to the person's right. nil = nothing missing.
     /// 0 = the phone stands at a missing part now.
-    public func turnToNearestMissing(fromAzimuthDeg azimuth: Double) -> Double? {
-        let here = Self.sector(azimuth)
+    /// `before`: the way the person was sent last (its sign counts). It stays
+    /// until the other way is much shorter, so nobody is sent to and fro.
+    public func turnToNearestMissing(fromAzimuthDeg azimuth: Double, before: Double = 0) -> Double? {
+        let here = Self.sector(azimuth), n = Self.sectorCount
         if !covered[here] { return 0 }
-        for step in 1...(Self.sectorCount / 2) {
-            if !covered[(here + step) % Self.sectorCount] { return Double(step) * Self.sectorDeg }
-            if !covered[(here - step + Self.sectorCount) % Self.sectorCount] {
-                return -Double(step) * Self.sectorDeg
-            }
-        }
-        return nil
+        guard let right = (1..<n).first(where: { !covered[(here + $0) % n] }),
+              let left = (1..<n).first(where: { !covered[(here - $0 + n) % n] }) else { return nil }
+        let favour = before > 0 ? -6 : before < 0 ? 6 : 0       // sectors
+        return right + favour <= left ? Double(right) * Self.sectorDeg : -Double(left) * Self.sectorDeg
     }
 }
 
@@ -108,32 +111,48 @@ public enum ScanHint: String, Codable, Sendable {
         public var tooFast = false, tooClose = false, tooFar = false
         /// From LightJudge, not from Apple's feedback alone.
         public var tooDark = false, notInView = false
+        /// Apple's "object not detected". On its own it means little: it was
+        /// on for two whole circles of a real scan, and every one of their
+        /// 52 pictures could be used.
+        public var notDetected = false
         public init() {}
         public init(tooFast: Bool = false, tooClose: Bool = false, tooFar: Bool = false,
-                    tooDark: Bool = false, notInView: Bool = false) {
+                    tooDark: Bool = false, notInView: Bool = false, notDetected: Bool = false) {
             self.tooFast = tooFast; self.tooClose = tooClose; self.tooFar = tooFar
-            self.tooDark = tooDark; self.notInView = notInView
+            self.tooDark = tooDark; self.notInView = notInView; self.notDetected = notDetected
         }
     }
 
     /// After this long at a missing part without a picture, say what to do.
     public static let stallSeconds = 6.0
+    /// "Too close" is on most of the time around a small object, and those
+    /// pictures were good. It is worth a word only when none come any more.
+    public static let distanceSeconds = 5.0
 
+    /// `way`: goLeft or goRight, whichever was on the screen last.
     public static func now(signals: Signals, progress: CircleProgress,
                            azimuthDeg: Double?, elevationDeg: Double?,
-                           secondsSinceProgress: Double) -> ScanHint {
+                           secondsSinceProgress: Double, secondsSincePicture: Double,
+                           way: ScanHint? = nil) -> ScanHint {
         if signals.notInView { return .pointAtObject }
+        // Not found AND looking level or up: the phone is turned away.
+        if signals.notDetected, let elevationDeg, elevationDeg < min(0, progress.heights.lowerBound) { return .pointAtObject }
         if signals.tooDark { return .moreLight }
         if signals.tooFast { return .slower }
-        if signals.tooClose { return .further }
-        if signals.tooFar { return .closer }
-        guard let azimuthDeg, let elevationDeg else { return .keepGoing }
-        if elevationDeg > progress.heights.upperBound { return .lower }
-        if elevationDeg < progress.heights.lowerBound { return .higher }
-        guard let turn = progress.turnToNearestMissing(fromAzimuthDeg: azimuthDeg) else { return .keepGoing }
-        if turn != 0 { return turn > 0 ? .goRight : .goLeft }
-        if secondsSinceProgress > stallSeconds { return .holdStill }
-        return .keepGoing
+        // Wrong height or a finished part: no picture counts from here, so
+        // that comes before the distance.
+        if let azimuthDeg, let elevationDeg {
+            if elevationDeg > progress.heights.upperBound { return .lower }
+            if elevationDeg < progress.heights.lowerBound { return .higher }
+            let before = way == .goRight ? 1.0 : way == .goLeft ? -1 : 0
+            if let turn = progress.turnToNearestMissing(fromAzimuthDeg: azimuthDeg, before: before), turn != 0 { return turn > 0 ? .goRight : .goLeft }
+        }
+        if secondsSincePicture > distanceSeconds {
+            if signals.tooClose { return .further }
+            if signals.tooFar { return .closer }
+        }
+        guard azimuthDeg != nil, elevationDeg != nil, !progress.isComplete else { return .keepGoing }
+        return secondsSinceProgress > stallSeconds ? .holdStill : .keepGoing
     }
 
     /// Whether the app should press the shutter itself: the phone stands at
@@ -144,7 +163,7 @@ public enum ScanHint: String, Codable, Sendable {
                                          azimuthDeg: Double?, elevationDeg: Double?,
                                          secondsSincePicture: Double) -> Bool {
         guard secondsSincePicture >= 1.5, let azimuthDeg, let elevationDeg else { return false }
-        if signals.tooFast || signals.tooClose || signals.tooFar || signals.tooDark || signals.notInView { return false }
+        if signals.tooFast || signals.tooClose || signals.tooFar || signals.tooDark || signals.notInView || signals.notDetected { return false }
         return progress.heights.contains(elevationDeg) && !progress.isCovered(azimuthDeg: azimuthDeg)
     }
 }

@@ -440,19 +440,19 @@
         }
       }
     },
-    "Check the size before you print: the scan sheet says %1$.0f mm, you typed %2$.0f mm. Measure the longest side again, and the sheet's 100 mm line. If both are right, the shape is wrong: stick on paper tape with pen marks and scan again." : {
+    "Check the size before you print: the scan sheet says %1$.0f mm, you typed %2$.0f mm. Measure the longest side again, and the sheet's 100 mm line. If both are right, the scan itself is a little too thin or thick, as happens with plain or shiny things: paper tape with pen marks on it helps." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check the size before you print: the scan sheet says %1$.0f mm, you typed %2$.0f mm. Measure the longest side again, and the sheet's 100 mm line. If both are right, the shape is wrong: stick on paper tape with pen marks and scan again."
+            "value" : "Check the size before you print: the scan sheet says %1$.0f mm, you typed %2$.0f mm. Measure the longest side again, and the sheet's 100 mm line. If both are right, the scan itself is a little too thin or thick, as happens with plain or shiny things: paper tape with pen marks on it helps."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "列印前請核對尺寸：掃描紙量到 %1$.0f 毫米，你輸入了 %2$.0f 毫米。請再量一次最長的一邊，也量一量掃描紙上的 100 毫米線。如果兩樣都對，就是模型的形狀不準：請貼上畫了記號的紙膠帶，再掃描一次。"
+            "value" : "列印前請核對尺寸：掃描紙量到 %1$.0f 毫米，你輸入了 %2$.0f 毫米。請再量一次最長的一邊，也量一量掃描紙上的 100 毫米線。如果兩樣都對，就是掃描出來的模型偏薄或偏厚，單色或反光的物件常有這情況：貼上畫了記號的紙膠帶會有幫助。"
           }
         }
       }
@@ -861,6 +861,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "相差"
+          }
+        }
+      }
+    },
+    "Does the box fit around the object? Then tap Start the circle." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Does the box fit around the object? Then tap Start the circle."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方框剛好包住物件嗎？可以的話，按「開始走這一圈」。"
           }
         }
       }

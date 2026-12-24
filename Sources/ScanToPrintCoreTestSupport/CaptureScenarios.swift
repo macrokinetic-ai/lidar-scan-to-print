@@ -307,15 +307,36 @@ public enum CaptureScenarios {
         func check(_ name: String, _ passed: Bool) { results.append((name, passed)) }
         var p = CircleProgress(pass: .around)
         for a in stride(from: 0.0, to: 180, by: 15) { p.addPicture(azimuthDeg: a, elevationDeg: 30) }
-        func hint(_ s: ScanHint.Signals = .init(), az: Double? = 270, el: Double? = 30, stuck: Double = 0) -> ScanHint {
-            .now(signals: s, progress: p, azimuthDeg: az, elevationDeg: el, secondsSinceProgress: stuck)
+        func hint(_ s: ScanHint.Signals = .init(), az: Double? = 270, el: Double? = 30, stuck: Double = 0, noPicture: Double = 0) -> ScanHint {
+            .now(signals: s, progress: p, azimuthDeg: az, elevationDeg: el, secondsSinceProgress: stuck, secondsSincePicture: noPicture)
         }
         check("all good = keep going", hint() == .keepGoing)
         check("out of view wins over everything", hint(.init(tooFast: true, tooDark: true, notInView: true)) == .pointAtObject)
-        check("too fast / close / far / dark", hint(.init(tooFast: true)) == .slower && hint(.init(tooClose: true)) == .further
-              && hint(.init(tooFar: true)) == .closer && hint(.init(tooDark: true)) == .moreLight)
+        check("too fast / close / far / dark", hint(.init(tooFast: true)) == .slower && hint(.init(tooClose: true), noPicture: 6) == .further
+              && hint(.init(tooFar: true), noPicture: 6) == .closer && hint(.init(tooDark: true)) == .moreLight)
+        check("the distance is no problem while pictures come", hint(.init(tooClose: true), noPicture: 3) == .keepGoing)
+        check("height and direction come before the distance", hint(.init(tooClose: true), el: 65, noPicture: 9) == .lower
+              && hint(.init(tooClose: true), az: 160, noPicture: 9) == .goRight)
+        check("\"not detected\" alone hides nothing", hint(.init(notDetected: true)) == .keepGoing && hint(.init(notDetected: true), el: 65) == .lower)
+        check("not detected and looking up = point at it", hint(.init(notDetected: true), el: -5) == .pointAtObject)
         check("too high and too low", hint(el: 65) == .lower && hint(el: -5) == .higher)
         check("lying down: lower is allowed", CircleProgress(pass: .oneSide).heights.contains(8) && !p.heights.contains(8))
+        check("the way stays the same until the other is much shorter",
+              p.turnToNearestMissing(fromAzimuthDeg: 110, before: -1).map { $0 < 0 } ?? false
+              && p.turnToNearestMissing(fromAzimuthDeg: 160, before: -1).map { $0 > 0 } ?? false)
+        // Both side circles at one height: does the under side pass the check?
+        func below(_ height: Double) -> Bool {
+            let e = height * .pi / 180
+            let places = [1.0, -1].flatMap { side in (0..<24).map { i -> Vec3 in
+                let a = Double(i) * .pi / 12
+                return Vec3(side * sin(e), cos(e) * sin(a), -cos(e) * cos(a))
+            } }
+            let low = CoverageCheck.samples(positions: places, centre: .zero).filter { $0.elevationDeg <= CoverageCheck.lowBandMaxElevation }
+            let around = low.map { ($0.azimuthDeg + 360).truncatingRemainder(dividingBy: 360) }.sorted()
+            let gaps = zip(around, around.dropFirst() + [around[0] + 360]).map { $1 - $0 }
+            return low.count >= CoverageCheck.minLowAngleCount && gaps.max()! <= CoverageCheck.maxLowGapDeg
+        }
+        check("lying down: as high as allowed still shows the bottom", below(CircleProgress(pass: .oneSide).heights.upperBound) && !below(60))
         check("this side is done: point the way", hint(az: 160) == .goRight && hint(az: 20) == .goLeft)
         check("stuck at a missing part = hold still", hint(stuck: 9) == .holdStill)
         check("no motion data: no made-up direction", hint(az: nil, el: nil, stuck: 9) == .keepGoing)
@@ -327,6 +348,17 @@ public enum CaptureScenarios {
         check("no own shutter: done part, bad picture, wrong height, too soon, no motion data",
               !shoot(az: 90) && !shoot(.init(tooFast: true)) && !shoot(el: 80) && !shoot(since: 1) && !shoot(az: nil))
         return results
+    }
+
+    /// The same walk as in the second real scan. With the rules it was made
+    /// with, "point back at the object" stood there for all of circles 1 and
+    /// 3, and circle 2 left the phone too high for 55 s without a word.
+    public static func realHints() -> [Result] {
+        let circles = ReplayScenarios.replay()
+        guard circles.count == 3 else { return [("replay: three circles", false)] }
+        return [("replay: no false \"point back at the object\"", circles.allSatisfy { $0.shown[.pointAtObject, default: 0] < 6 }),
+                ("replay: too high is said soon", circles.allSatisfy { $0.tooHighUntold < 0.4 * $0.tooHigh + 3 }),
+                ("replay: \"step back\" is rare", circles.allSatisfy { $0.shown[.further, default: 0] < 0.15 * $0.seconds })]
     }
 
     /// Plays a recorded sequence (0.15 s per step, as the app looks) through

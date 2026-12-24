@@ -28,6 +28,10 @@ final class CaptureTests: XCTestCase {
         for result in CaptureScenarios.hints() { XCTAssertTrue(result.passed, result.name) }
     }
 
+    func testARealScanAgain() {
+        for result in CaptureScenarios.realHints() { XCTAssertTrue(result.passed, result.name) }
+    }
+
     func testHintsDoNotFlicker() {
         for result in CaptureScenarios.steadyHints() { XCTAssertTrue(result.passed, result.name) }
     }

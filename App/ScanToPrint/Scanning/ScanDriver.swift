@@ -40,6 +40,8 @@ final class ScanDriver {
     @ObservationIgnored private var lastProgress = Date()
     @ObservationIgnored private var lastOwnShutter = Date.distantPast
     @ObservationIgnored private var hints = HintFilter()
+    @ObservationIgnored private var boxSince = Date()
+    @ObservationIgnored private var way: ScanHint?
     @ObservationIgnored private var lastSample = Date.distantPast
     @ObservationIgnored private var bannerUntil = Date.distantPast
     @ObservationIgnored private var noteUntil = Date.distantPast
@@ -133,7 +135,9 @@ final class ScanDriver {
         case .completed: finished(); return
         case .initializing: hud.phase = .starting
         case .ready: if hud.phase != .turnOver { hud.phase = .place }
-        case .detecting: hud.phase = .box
+        case .detecting:
+            if hud.phase != .box { hud.phase = .box; hud.boxWaits = false; boxSince = now }
+            if !hud.boxWaits, now.timeIntervalSince(boxSince) > 8 { hud.boxWaits = true; log?.add("hint", detail: "tap start") }
         case .finishing: hud.phase = .saving
         case .capturing: if hud.phase != .turnOver, hud.phase != .paused { hud.phase = .circling }
         @unknown default: break
@@ -162,10 +166,12 @@ final class ScanDriver {
         let signals = Self.signals(feedback, dark: dark)
         let raw = ScanHint.now(signals: signals, progress: progress,
                                 azimuthDeg: place?.azimuthDeg, elevationDeg: place?.elevationDeg,
-                                secondsSinceProgress: now.timeIntervalSince(lastProgress))
+                                secondsSinceProgress: now.timeIntervalSince(lastProgress),
+                                secondsSincePicture: now.timeIntervalSince(lastPicture), way: way)
         let hint = hints.update(raw, at: now.timeIntervalSinceReferenceDate)
         if hint != hud.hint {
             hud.hint = hint
+            if hint == .goLeft || hint == .goRight { way = hint }
             log?.add("hint", detail: hint.rawValue)
         }
         if session.canRequestImageCapture, now.timeIntervalSince(lastOwnShutter) > 1.5,
@@ -187,10 +193,11 @@ final class ScanDriver {
     }
 
     private static func signals(_ feedback: Set<ObjectCaptureSession.Feedback>, dark: Bool) -> ScanHint.Signals {
-        var notInView = feedback.contains(.outOfFieldOfView)
-        if #available(iOS 17.4, *), feedback.contains(.objectNotDetected) { notInView = true }
+        var notDetected = false
+        if #available(iOS 17.4, *) { notDetected = feedback.contains(.objectNotDetected) }
         return .init(tooFast: feedback.contains(.movingTooFast), tooClose: feedback.contains(.objectTooClose),
-                     tooFar: feedback.contains(.objectTooFar), tooDark: dark, notInView: notInView)
+                     tooFar: feedback.contains(.objectTooFar), tooDark: dark,
+                     notInView: feedback.contains(.outOfFieldOfView), notDetected: notDetected)
     }
 
     // MARK: circles
@@ -227,6 +234,7 @@ final class ScanDriver {
         hud.covered = progress.covered
         hud.percent = nil
         hints = HintFilter()
+        way = nil
         hud.hint = .keepGoing
         log?.add("circle begins", detail: "\(pass)")
     }
@@ -282,6 +290,7 @@ final class ScanDriver {
             findObject: { [weak self] in self?.findObject() },
             refitBox: { [weak self] in
                 self?.log?.add("button", detail: "fit the box again")
+                self?.hud.boxWaits = false; self?.boxSince = Date()
                 self?.session?.resetDetection()
             },
             startCircle: { [weak self] in

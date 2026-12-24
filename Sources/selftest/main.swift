@@ -15,6 +15,11 @@ import ScanToPrintTransfer
 print("scan2print selftest (Command Line Tools, no Xcode needed)")
 print(String(repeating: "=", count: 64))
 
+if CommandLine.arguments.contains("--replay") {
+    for circle in ReplayScenarios.replay() { print(circle.line) }
+    exit(0)
+}
+
 runCase("closed box passes") { t in
     let report = MeshChecker.check(SyntheticMeshes.closedBox(), longestMM: 60.0)
     t.checkEqual(report.status, .pass, "status")
@@ -439,6 +444,10 @@ runCase("capture: progress of one circle") { t in
 
 runCase("capture: the one thing to do now") { t in
     for result in CaptureScenarios.hints() { t.check(result.passed, result.name) }
+}
+
+runCase("capture: a real scan again, with the hints of now") { t in
+    for result in CaptureScenarios.realHints() { t.check(result.passed, result.name) }
 }
 
 runCase("capture: hints do not flicker") { t in

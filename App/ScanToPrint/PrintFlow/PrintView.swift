@@ -63,7 +63,7 @@ struct PrintView: View {
                         .foregroundStyle(report.status == .pass ? AnyShapeStyle(.tint) : AnyShapeStyle(LoadedSkin.openEdgeRed))
                     Text(t(report.advice.rawValue))
                     if report.status == .pass, let doubt = report.sizeDoubt {
-                        Label(t("Check the size before you print: the scan sheet says %1$.0f mm, you typed %2$.0f mm. Measure the longest side again, and the sheet's 100 mm line. If both are right, the shape is wrong: stick on paper tape with pen marks and scan again.", doubt.sheetMM, doubt.typedMM),
+                        Label(t("Check the size before you print: the scan sheet says %1$.0f mm, you typed %2$.0f mm. Measure the longest side again, and the sheet's 100 mm line. If both are right, the scan itself is a little too thin or thick, as happens with plain or shiny things: paper tape with pen marks on it helps.", doubt.sheetMM, doubt.typedMM),
                               systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(LoadedSkin.openEdgeRed)
                     } else if report.status == .pass, let size = report.dimensionsMM {
