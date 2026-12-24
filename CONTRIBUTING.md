@@ -60,5 +60,15 @@ Rules we keep:
   repository.
 - Say whether a number comes from made pictures or from a real scan.
 
-By contributing you agree that your work is shared under the licence in
-[LICENSE](LICENSE).
+## Licence of your work
+
+By contributing you agree that your work is shared under the licence of the
+part you change:
+
+- the app, the Mac tool, translations and documents: [MIT](LICENSE)
+- the Blender script and its tests, samples and demo, and `Tools/blender/`:
+  [GPL-3.0-or-later](LICENSES/GPL-3.0-or-later.txt)
+
+Only send work that you made yourself. Do not copy code from the Blender parts
+or other GPL projects into the MIT parts. If something comes from elsewhere,
+say from where and under which licence.

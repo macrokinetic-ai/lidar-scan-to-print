@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 MacroKinetic MediaTech Limited
 """The A4 scan sheet: a PDF to print, and pictures for tests. Page 1: object standing
 (circle 1). Page 2: object lying down (circles 2 and 3). Millimetres,

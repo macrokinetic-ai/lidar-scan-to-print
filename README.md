@@ -5,7 +5,8 @@ Walk around the object three times. The phone guides you, a Mac builds the
 model in real millimetres, and the app tells you plainly whether it is good
 enough to print.
 
-Free and open source. English and Traditional Chinese. An early version: we
+Free and open source ([MIT](#licence); the older Blender script is GPL).
+English and Traditional Chinese. An early version: we
 are looking for people to try it.
 
 <!-- PLACE FOR PICTURE 1: real object | scan | print, side by side.
@@ -458,9 +459,20 @@ and Python with Pillow).
 
 ## Licence
 
-GPL-3.0-or-later (see [LICENSE](LICENSE)). Scripts that use Blender's Python
-API (`bpy`) run inside Blender, which is GPL software, and Blender's licensing
-guidance treats such scripts and add-ons as needing a GPL-compatible licence.
-GPL-3.0-or-later keeps that simple.
+Two licences, by part. Each code file also says its own in the first lines.
+
+| Part | Licence |
+|---|---|
+| **The iPhone app and the Mac tool:** `App/`, `Sources/`, `SwiftTests/`, `Skins/`, `design/`, `Package.swift`, the scan sheet, `Tools/scan_sheet.py`, `Tools/analysis/`, and the documents | [MIT](LICENSE) |
+| **The Blender parts:** `scan_to_print.py` with its `tests/`, `samples/`, `Makefile`, `.github/` and demo (the scripts, pictures and film in `docs/`), and `Tools/blender/` | [GPL-3.0-or-later](LICENSES/GPL-3.0-or-later.txt) |
+
+The app and the Mac tool do not use the Blender parts. Those stay under the
+GPL because scripts that use Blender's Python API (`bpy`) run inside Blender,
+which is GPL software, and Blender's licensing guidance asks for a compatible
+licence.
+
+No third-party code is included. The app and the Mac tool use only Apple's own
+frameworks. The helper scripts need tools you install yourself: OpenCV, NumPy,
+SciPy, Pillow, Blender and ffmpeg.
 
 Benny Chan – MacroKinetic MediaTech Limited, London

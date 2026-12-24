@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 # Copyright (C) 2026 MacroKinetic MediaTech Limited
 """Surface-distance between a rebuilt mesh and the original (job 2, point 3):
 aligns rebuilt -> original with ICP (many yaw starts, so no pose guess is

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (C) 2026 MacroKinetic MediaTech Limited
 
 /// One circle around the object, and which circle comes next. Kept out of

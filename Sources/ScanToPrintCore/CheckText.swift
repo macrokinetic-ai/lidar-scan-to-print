@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (C) 2026 MacroKinetic MediaTech Limited
 /// The words for each check on the answer screen, as a key for the app's
 /// String Catalog plus the numbers that go in it. Kept here, without any

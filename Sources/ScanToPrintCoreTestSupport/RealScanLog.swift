@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (C) 2026 MacroKinetic MediaTech Limited
 
 /// What the phone wrote down during the second real scan (24 Dec 2026, a
