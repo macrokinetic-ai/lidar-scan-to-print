@@ -424,7 +424,7 @@ case "pair":
         Thread.sleep(forTimeInterval: 0.3) // give the listener a beat to bind
         print("""
         Pairing window open (one device, then it closes).
-        On the iPhone: Settings -> Mac helper -> Pair, then type this code:
+        On the iPhone, in the app: ... (top right) > Mac helper > this Mac, then type this code:
 
             \(code)
 

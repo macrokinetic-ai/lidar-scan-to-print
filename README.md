@@ -37,13 +37,27 @@ It is not in the App Store, so you install it yourself with Xcode.
 
 ## Start
 
-1. [Put the app on your iPhone](App/README.md#put-it-on-your-own-iphone).
-2. Print the [scan sheet](docs/scan-sheet-A4.pdf) at 100%.
-3. On the Mac, in this folder, connect the phone once, then receive scans:
+1. Download the project. In Terminal:
 
    ```sh
-   swift run scan2print pair
-   swift run scan2print serve
+   git clone https://github.com/macrokinetic-ai/lidar-scan-to-print.git
+   cd lidar-scan-to-print
+   ```
+
+2. [Put the app on your iPhone](App/README.md#put-it-on-your-own-iphone).
+3. Print the [scan sheet](docs/scan-sheet-A4.pdf) at 100%.
+4. Connect the phone to the Mac, once. This shows a 6-digit code; in the app
+   tap **...** (top right) > **Mac helper**, choose your Mac and type it:
+
+   ```sh
+   swift run -c release scan2print pair
+   ```
+
+5. Before you send a scan, start this and leave it running. The models are
+   saved in `Documents/scan2print-projects`:
+
+   ```sh
+   swift run -c release scan2print serve
    ```
 
 More commands: [The Swift side](#the-swift-side).
