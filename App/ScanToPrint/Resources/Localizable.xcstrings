@@ -695,6 +695,23 @@
         }
       }
     },
+    "Connected. Now run scan2print serve on the Mac and leave it on." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected. Now run scan2print serve on the Mac and leave it on."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已連接。現在請在 Mac 執行 scan2print serve，並讓它一直開着。"
+          }
+        }
+      }
+    },
     "Connecting did not work. (%@)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2186,19 +2203,19 @@
         }
       }
     },
-    "Sent. The Mac did not build the model: start the helper there with --build." : {
+    "Sent, but the Mac gave no answer. Look at scan2print on the Mac." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sent. The Mac did not build the model: start the helper there with --build."
+            "value" : "Sent, but the Mac gave no answer. Look at scan2print on the Mac."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已傳送，但 Mac 沒有製作模型。請在 Mac 用 --build 啟動助手。"
+            "value" : "已傳送，但 Mac 沒有回覆。請查看 Mac 上的 scan2print。"
           }
         }
       }
@@ -3418,6 +3435,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的 Mac 會製作精細模型，並在 Bambu Studio 打開。要你自己在那裏按「列印」，打印機才會開始。"
+          }
+        }
+      }
+    },
+    "Your Mac is not in the list? Keep scan2print pair running on it, use the same Wi-Fi on both, and allow Local Network for this app in Settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac is not in the list? Keep scan2print pair running on it, use the same Wi-Fi on both, and allow Local Network for this app in Settings."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找不到你的 Mac？請讓 Mac 繼續執行 scan2print pair，兩部裝置使用同一個 Wi-Fi，並在「設定」允許這個 app 使用「本地網絡」。"
           }
         }
       }

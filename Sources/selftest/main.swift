@@ -449,6 +449,10 @@ runCase("capture: really dark, or only a shadow") { t in
     for result in CaptureScenarios.light() { t.check(result.passed, result.name) }
 }
 
+runCase("Mac: a rebuild cleans up only after itself") { t in
+    for result in CaptureScenarios.engineTemp() { t.check(result.passed, result.name) }
+}
+
 runCase("capture: scan log") { t in
     do {
         for result in try CaptureScenarios.log() { t.check(result.passed, result.name) }

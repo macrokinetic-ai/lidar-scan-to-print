@@ -77,11 +77,22 @@ enum Photogrammetry {
         Set((try? FileManager.default.contentsOfDirectory(atPath: engineTemp.path)) ?? [])
     }
 
-    /// Exactly one new folder = ours. More = another program rebuilds at the
-    /// same time, and then nothing is removed.
+    /// One rebuild at a time on this Mac. Side by side, nobody can tell whose
+    /// folder is whose, so all of them stayed: 18 GB in one evening. The
+    /// system lets go of the lock also when the program is stopped.
+    private static func waitForTurn() -> Int32 {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("scan2print-rebuild.lock").path
+        let file = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard file >= 0 else { return file }
+        if flock(file, LOCK_EX | LOCK_NB) != 0 {
+            print("another rebuild is running on this Mac; waiting for it to finish")
+            while flock(file, LOCK_EX) != 0 && errno == EINTR {}
+        }
+        return file
+    }
+
     private static func removeEngineFolder(notIn before: Set<String>) {
-        let new = engineFolders().subtracting(before)
-        guard new.count == 1, let name = new.first, UUID(uuidString: name) != nil else { return }
+        guard let name = EngineTemp.ours(before: before, after: engineFolders()) else { return }
         try? FileManager.default.removeItem(at: engineTemp.appendingPathComponent(name))
     }
 
@@ -170,6 +181,8 @@ enum Photogrammetry {
         var configuration = PhotogrammetrySession.Configuration()
         configuration.sampleOrdering = .unordered
         configuration.featureSensitivity = .normal
+        let turn = waitForTurn()
+        defer { if turn >= 0 { close(turn) } }
         let before = engineFolders()
         defer { removeEngineFolder(notIn: before) }
 

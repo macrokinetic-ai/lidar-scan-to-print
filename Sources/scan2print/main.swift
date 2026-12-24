@@ -424,7 +424,7 @@ case "pair":
     }
 
 case "serve":
-    // Receives projects from paired phones and (with --build) rebuilds them
+    // Receives projects from paired phones and rebuilds them
     // on arrival. Refuses to start when nothing has ever paired.
     let options = parseOptions(Array(arguments.dropFirst()))
     let uploads = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]

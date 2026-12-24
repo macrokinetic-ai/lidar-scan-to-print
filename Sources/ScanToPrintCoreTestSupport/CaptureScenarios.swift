@@ -248,6 +248,19 @@ public enum CaptureScenarios {
         return results
     }
 
+    /// A rebuild removes its own temporary folder and never another one.
+    public static func engineTemp() -> [Result] {
+        let old = "FA8864D6-A9A2-4079-A402-76082D7DAA80", new = "E112B3D7-8CF1-47BD-8FB7-BCF4FFF8B0D2"
+        let other = "4D24CF3C-4497-4CCE-ACB6-3889321BF94E"
+        return [
+            ("the one new folder is ours", EngineTemp.ours(before: [old], after: [old, new]) == new),
+            ("an older folder is left alone", EngineTemp.ours(before: [old], after: [old]) == nil),
+            ("two new folders: neither is removed", EngineTemp.ours(before: [old], after: [old, new, other]) == nil),
+            ("a folder with another kind of name is left alone",
+             EngineTemp.ours(before: [], after: ["Checkpoints"]) == nil),
+        ]
+    }
+
     /// A walk whose object is NOT where the phone points: the motion sensor
     /// is wrong then, the positions in the pictures are right.
     public static func realPlaces() -> [Result] {

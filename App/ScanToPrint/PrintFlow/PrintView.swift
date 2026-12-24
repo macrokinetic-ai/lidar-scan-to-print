@@ -92,7 +92,7 @@ struct PrintView: View {
                 let answer = try MacHelperClient.shared.sendProject(projectToSend, requestBuild: true)
                 await MainActor.run {
                     report = answer.flatMap { try? JSONDecoder().decode(ScanCheckReport.self, from: Data($0.utf8)) }
-                    resultText = answer ?? t("Sent. The Mac did not build the model: start the helper there with --build.")
+                    resultText = answer ?? t("Sent, but the Mac gave no answer. Look at scan2print on the Mac.")
                     done()
                 }
             } catch {
@@ -123,7 +123,7 @@ struct MacPairingView: View {
             Section(t("On the Mac")) {
                 Text(t("Run scan2print pair in Terminal. It shows a 6-digit code."))
             }
-            Section(t("Macs on this network")) {
+            Section {
                 if client.foundMacs.isEmpty {
                     HStack { ProgressView(); Text(t("Looking...")) }
                 }
@@ -138,6 +138,10 @@ struct MacPairingView: View {
                         }
                     }
                 }
+            } header: {
+                Text(t("Macs on this network"))
+            } footer: {
+                Text(t("Your Mac is not in the list? Keep scan2print pair running on it, use the same Wi-Fi on both, and allow Local Network for this app in Settings."))
             }
             if selected != nil {
                 Section(t("The code on the Mac's screen")) {
@@ -170,7 +174,7 @@ struct MacPairingView: View {
             do {
                 let (host, port) = try await pairingClient.resolve(mac)
                 try pairingClient.pair(host: host, port: port, code: pairingCode)
-                await MainActor.run { status = t("Connected") }
+                await MainActor.run { status = t("Connected. Now run scan2print serve on the Mac and leave it on.") }
             } catch {
                 await MainActor.run { status = t("Connecting did not work. (%@)", "\(error)") }
             }
